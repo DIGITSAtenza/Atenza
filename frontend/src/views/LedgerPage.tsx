@@ -49,7 +49,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
       })
       .catch(() => {
         if (active) {
-          setError('Unable to load the staging ledger. Check migration 028 and refresh.')
+          setError('Couldn’t load payment records. Check your connection and refresh. If this continues, contact your treasurer.')
         }
       })
     return () => {
@@ -95,14 +95,13 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
       setBusy(false)
     }
   }
+  const Container = demo ? 'main' : 'div'
   return (
-    <main className="ledger">
+    <Container className={demo ? 'ledger' : 'ledger campus-task campus-finance'}>
       <header className="admin-section no-print">
-        <div className="line">
-          <h1>{demo ? 'Finance test desk' : 'Payments & clearance'}</h1>
-          <Link to={demo ? '/finance/desk' : '/finance/test'}>
-            {demo ? 'Signed-in workspace' : 'Sample workspace'}
-          </Link>
+        <div className="task-heading">
+          <h1>{demo ? 'Finance test desk' : 'Finance'}</h1>
+          {demo && <Link to="/finance/desk">Signed-in workspace</Link>}
         </div>
         {demo && view ? (
           <>
@@ -119,11 +118,17 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
             </label>
           </>
         ) : (
-          <button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>
-            Refresh records
-          </button>
+          <nav className="task-tabs" aria-label="Finance sections">
+            <Link to="/finance">My charges</Link>
+            <Link to="/finance/desk" aria-current="page">Payments &amp; clearance</Link>
+          </nav>
         )}
       </header>
+      {!demo && (
+        <button type="button" className="btn btn-ghost no-print" disabled={busy} onClick={() => window.location.reload()}>
+          Refresh records
+        </button>
+      )}
       {error && <p role="alert">{error}</p>}
       <div role="status">{busy ? 'Saving…' : status}</div>
       {view && (
@@ -131,7 +136,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
           <Desk key={view.p.id} v={view} send={send} fail={setError} />
         </fieldset>
       )}
-    </main>
+    </Container>
   )
 }
 

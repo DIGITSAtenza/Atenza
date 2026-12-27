@@ -26,8 +26,8 @@ export function buildQrPayload(profile: UserProfile, event: Pick<AttendanceEvent
 export function generateQrDataUrl(text: string): Promise<string> {
   return QRCode.toDataURL(text, {
     errorCorrectionLevel: 'H',
-    margin: 2,
-    width: 320,
+    margin: 4,
+    width: 640,
     color: { dark: '#800020', light: '#FFD700' },
   })
 }

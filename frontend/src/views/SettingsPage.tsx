@@ -1,12 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Monitor, Moon, Sun } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fullName } from '../lib/types'
 
 type PwdField = 'current' | 'next' | 'confirm'
 
+function themePreference() {
+  try { return localStorage.getItem('atenza-theme') ?? 'system' } catch { return 'system' }
+}
+
+function Appearance() {
+  const [choice, setChoice] = useState(themePreference)
+  useEffect(() => {
+    const sync = () => setChoice(themePreference())
+    window.addEventListener('storage', sync)
+    window.addEventListener('atenza:theme', sync)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('atenza:theme', sync)
+    }
+  }, [])
+  function choose(value: string) {
+    setChoice(value)
+    const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    document.documentElement.dataset.theme = value === 'system' ? system : value
+    try { localStorage.setItem('atenza-theme', value) } catch { /* Session only. */ }
+  }
+  return <section className="task-paper">
+    <h2>Appearance</h2>
+    <div className="theme-options" role="group" aria-label="Appearance">
+      {[{ value: 'system', Icon: Monitor }, { value: 'light', Icon: Sun }, { value: 'dark', Icon: Moon }].map(({ value, Icon }) =>
+        <button key={value} type="button" onClick={() => choose(value)} aria-pressed={choice === value}><Icon />{value}</button>)}
+    </div>
+  </section>
+}
+
 export default function SettingsPage() {
   const { user, profile, roles, recovery, refreshProfile } = useAuth()
+  const [section, setSection] = useState(recovery ? 'Security' : 'Profile')
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -71,7 +103,7 @@ export default function SettingsPage() {
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault()
-    if (!profile) return
+    if (!profile) {return}
     setProfileError(null)
     setProfileMsg(null)
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -94,7 +126,7 @@ export default function SettingsPage() {
 
   async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file) {return}
     if (file.size > 2.5 * 1024 * 1024) {
       setProfileError('Photo must be under 2.5 MB.')
       return
@@ -111,7 +143,7 @@ export default function SettingsPage() {
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
       const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error()
+      if (!ctx) {throw new Error()}
       ctx.fillStyle = 'white'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -126,7 +158,7 @@ export default function SettingsPage() {
 
   async function savePhoto(e: React.FormEvent) {
     e.preventDefault()
-    if (!profile) return
+    if (!profile) {return}
     setProfileError(null)
     setProfileMsg(null)
     setSavingPhoto(true)
@@ -147,11 +179,14 @@ export default function SettingsPage() {
   const initials = `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`.toUpperCase()
 
   return (
-    <div className="settings-container">
+    <div className="campus-task campus-settings">
       <h1>Settings</h1>
-
+      <div role="group" className="task-tabs" aria-label="Settings sections">
+        {['Profile', 'Photo', 'Security', 'Appearance'].map(s => <button key={s} aria-pressed={s === section} onClick={() => setSection(s)}>{s}</button>)}
+      </div>
+      {section === 'Appearance' && <Appearance />}
       <div className="settings-grid">
-        <div className="settings-card">
+        <div className="settings-card" hidden={section !== 'Security'}>
           <h2>Change password</h2>
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
           {message && <div className="flash-message flash-success" role="status">{message}</div>}
@@ -235,7 +270,7 @@ export default function SettingsPage() {
           </form>
         </div>
 
-        <div className="settings-card">
+        <div className="settings-card" hidden={section !== 'Profile'}>
           <h2>Update profile</h2>
           <p className="small muted" style={{ marginBottom: 12 }}>
             Changes save to your profile instantly. Email/contact are editable; ID/section require admin.
@@ -271,7 +306,7 @@ export default function SettingsPage() {
           </form>
         </div>
 
-        <div className="settings-card">
+        <div className="settings-card" hidden={section !== 'Photo'}>
           <h2>Profile photo</h2>
           <p className="small muted" style={{ marginBottom: 12 }}>
             Upload a photo of yourself. Until then your initials are used.
@@ -320,7 +355,7 @@ export default function SettingsPage() {
           </form>
         </div>
 
-        <div className="settings-card">
+        <div className="settings-card" hidden={section !== 'Profile'}>
           <h2>Profile information</h2>
           <div className="profile-info">
             <div className="profile-row">

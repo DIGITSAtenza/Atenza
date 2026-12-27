@@ -177,18 +177,9 @@ function Finance({ org }: { org: number }) {
   }
 
   return (
-    <div className="dashboard-container">
-      <section className="dashboard-header">
-        <div>
-          <h1>Finance</h1>
-          <p>Membership fees and event contributions</p>
-        </div>
-        <Link className="btn btn-primary" to="/finance/desk">
-          Payments and clearance
-        </Link>
-        <Link className="btn btn-ghost" to="/finance/test">
-          Try sample data
-        </Link>
+    <div className="campus-task campus-finance">
+      <div className="task-heading">
+        <h1>Finance</h1>
         <button
           type="button"
           className="btn btn-ghost"
@@ -197,7 +188,11 @@ function Finance({ org }: { org: number }) {
         >
           Refresh
         </button>
-      </section>
+      </div>
+      <nav className="task-tabs" aria-label="Finance sections">
+        <Link to="/finance" aria-current="page">My charges</Link>
+        <Link to="/finance/desk">Payments &amp; clearance</Link>
+      </nav>
       <div role="status">{busy ? 'Updating finance…' : message}</div>
       {error && <p role="alert">{error}</p>}
       {data && !period && <p>No semesters available. Ask your administrator to check enrollment.</p>}
@@ -205,7 +200,7 @@ function Finance({ org }: { org: number }) {
         <>
           <section className="admin-section">
             <div className="section-header">
-              <h2>My charges</h2>
+              <h2>Semester charges</h2>
               <label>
                 Semester{' '}
                 <select
@@ -228,9 +223,9 @@ function Finance({ org }: { org: number }) {
             <p className="small muted">
               {date(period.starts)} – {date(period.ends)}
             </p>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <strong>Required this semester</strong>
-              <strong className="text-2xl tabular-nums">{money(total(mine))}</strong>
+            <div className="charge-total">
+              <span>Required before payments</span>
+              <strong>{money(total(mine))}</strong>
             </div>
             {mine
               .filter((c) => c.kind !== 'voluntary')
@@ -258,9 +253,9 @@ function Finance({ org }: { org: number }) {
               </p>
             )}
             <p className="small muted">
-              Original assessments.{' '}
-              <Link to="/finance/desk">See payments, sanctions and remaining balance</Link>.
+              Required balances affect semester clearance. You can still attend events.
             </p>
+            <Link className="btn btn-primary" to="/finance/desk">Check balance and payments</Link>
           </section>
           {data.finance && period.regular && (
             <section className="admin-section">

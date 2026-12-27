@@ -103,20 +103,18 @@ export default function AnnouncementsPage() {
   }
 
   return (
-    <div style={{ maxWidth: 780, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <section className="welcome-section">
+    <div className="campus-task campus-inbox">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Communications</div>
-          <h1>Event announcements</h1>
-          <p className="welcome-sub">Push + in-app notifications • Maroon &amp; Gold</p>
+          <h1>Announcements</h1>
         </div>
         <div className="header-actions">
           <button className="btn btn-ghost" type="button" onClick={() => void enablePush()}>
-            🔔 Enable Push
+            Enable notifications
           </button>
           {canPost && (
             <button className="btn btn-primary" type="button" onClick={() => setShowForm(true)}>
-              ＋ New Announcement
+              New announcement
             </button>
           )}
         </div>
@@ -127,7 +125,7 @@ export default function AnnouncementsPage() {
 
       <section className="events-section">
         <div className="section-header">
-          <h2>All Announcements</h2>
+          <h2>Event updates</h2>
           <span className="badge badge-muted">{items ? `${items.length} total` : '—'}</span>
         </div>
         <div style={{ display: 'grid', gap: 10 }}>
@@ -135,25 +133,24 @@ export default function AnnouncementsPage() {
             <p className="small muted">Loading…</p>
           ) : items.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-state-icon">📭</div>
               <p>No announcements yet</p>
             </div>
           ) : (
             items.map((a) => (
-              <div key={a.id} className="event-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+              <article key={a.id}>
+                <div className="task-heading">
                   <strong style={{ color: 'var(--maroon)' }}>{a.title}</strong>
                   <span className={`status-badge ${PRIORITY_CLASS[a.priority] ?? 'status-present'}`}>{a.priority}</span>
                 </div>
                 {a.message && <p className="small muted" style={{ margin: '6px 0' }}>{a.message}</p>}
                 <div className="small muted" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <span>📅 {a.created_at?.slice(0, 16) || ''}</span>
+                  <span>{a.created_at?.slice(0, 10) || ''}</span>
                   <span>•</span>
                   <span>Event: {a.events?.event_name || a.event_id}</span>
                   <span>•</span>
                   <span style={{ fontFamily: 'monospace' }}>{a.announcement_id}</span>
                 </div>
-              </div>
+              </article>
             ))
           )}
         </div>

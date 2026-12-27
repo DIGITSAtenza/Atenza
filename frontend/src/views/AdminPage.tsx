@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ReviewInbox } from '../components/AttendanceCases'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
@@ -50,7 +51,7 @@ function initials(u: UserProfile) {
 }
 
 function statusLabel(u: UserProfile) {
-  if (u.is_active !== 1) return { cls: 'status-inactive', text: 'Inactive' }
+  if (u.is_active !== 1) {return { cls: 'status-inactive', text: 'Inactive' }}
   return { cls: 'status-active', text: 'Active' }
 }
 
@@ -69,16 +70,16 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
   }, [refresh])
 
   const flashMsg = useCallback((kind: 'ok' | 'err', text: string) => {
-    if (!text) return
+    if (!text) {return}
     setFlash({ kind, text })
     window.setTimeout(() => setFlash((f) => (f?.text === text ? null : f)), 4200)
   }, [])
 
   async function run(fn: () => Promise<string | null>, success?: string) {
     const err = await fn()
-    if (err) flashMsg('err', err)
+    if (err) {flashMsg('err', err)}
     else {
-      if (success) flashMsg('ok', success)
+      if (success) {flashMsg('ok', success)}
       await refresh()
     }
   }
@@ -107,7 +108,7 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
           `/api/admin/users/${u.id}/delete`,
           { method: 'POST' }
         )
-        if (result.warning) flashMsg('err', result.warning)
+        if (result.warning) {flashMsg('err', result.warning)}
         return null
       } catch (error) {
         return `Delete failed: ${error instanceof Error ? error.message : 'Unknown error'}`
@@ -122,31 +123,31 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
       `Delete ${u.last_name}, ${u.first_name} (${u.student_id})?\nThis also removes their attendance, summary, notifications and officer roles.` +
         (apiConfigured ? '\nTheir Supabase Auth login is deleted too.' : '')
     )
-    if (!ok) return
+    if (!ok) {return}
     await run(async () => deleteOne(u), `${u.student_id} deleted.`)
   }
 
   async function deleteMany(usersToDelete: UserProfile[]) {
-    if (usersToDelete.length === 0) return
+    if (usersToDelete.length === 0) {return}
     const ok = window.confirm(
       `Delete ${usersToDelete.length} selected user(s)?\nThis removes their roles, attendance and account — cannot be undone.`
     )
-    if (!ok) return
+    if (!ok) {return}
     const errors: string[] = []
     for (const u of usersToDelete) {
       const err = await deleteOne(u)
-      if (err) errors.push(err)
+      if (err) {errors.push(err)}
     }
     await refresh()
-    if (errors.length > 0) flashMsg('err', errors[0])
-    else flashMsg('ok', `${usersToDelete.length} member account(s) deleted.`)
+    if (errors.length > 0) {flashMsg('err', errors[0])}
+    else {flashMsg('ok', `${usersToDelete.length} member account(s) deleted.`)}
   }
 
   async function deleteAllRoles() {
     const ok = window.confirm(
       'Delete ALL officer role assignments?\nMembers keep their accounts — every officer role is removed. This cannot be undone.'
     )
-    if (!ok) return
+    if (!ok) {return}
     await run(async () => {
       const { error } = await supabase.rpc('delete_all_roles')
       return error ? `Delete all roles failed: ${error.message}` : null
@@ -157,9 +158,9 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
     const ok = window.confirm(
       'Delete ALL member accounts?\nThis removes every non-admin user with their roles, attendance, summaries and notifications — admin accounts are kept. Cannot be undone.'
     )
-    if (!ok) return
+    if (!ok) {return}
     const phrase = window.prompt('This cannot be undone. Type DELETE ALL to confirm:')
-    if (phrase === null) return
+    if (phrase === null) {return}
     if (phrase.trim().toUpperCase() !== 'DELETE ALL') {
       flashMsg('err', 'Confirmation phrase did not match — nothing was deleted.')
       return
@@ -193,7 +194,7 @@ export default function AdminPage({ initialTab = 'overview' }: { initialTab?: Vi
   const rolesByUser = useMemo(() => {
     const map = new Map<number, string[]>()
     for (const r of records?.roles ?? []) {
-      if (r.is_active !== 1) continue
+      if (r.is_active !== 1) {continue}
       const list = map.get(r.user_id) ?? []
       list.push(r.role)
       map.set(r.user_id, list)
@@ -282,7 +283,7 @@ function AdminOverview({
 
   const sections = useMemo(() => {
     const set = new Set<string>()
-    for (const u of records.users) if (u.section) set.add(u.section)
+    for (const u of records.users) {if (u.section) set.add(u.section)}
     return [...set].sort((a, b) => a.localeCompare(b))
   }, [records.users])
 
@@ -298,9 +299,9 @@ function AdminOverview({
     const q = query.trim().toLowerCase()
     return records.users
       .filter((u) => {
-        if (year && u.year_level !== year) return false
-        if (section && u.section !== section) return false
-        if (!q) return true
+        if (year && u.year_level !== year) {return false}
+        if (section && u.section !== section) {return false}
+        if (!q) {return true}
         return `${u.student_id} ${u.last_name} ${u.first_name} ${u.section}`
           .toLowerCase()
           .includes(q)
@@ -314,8 +315,8 @@ function AdminOverview({
   function toggleSelect(id: number) {
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (next.has(id)) {next.delete(id)}
+      else {next.add(id)}
       return next
     })
   }
@@ -324,11 +325,11 @@ function AdminOverview({
     setSelected((prev) => {
       if (allSelected) {
         const next = new Set(prev)
-        for (const u of selectable) next.delete(u.id)
+        for (const u of selectable) {next.delete(u.id)}
         return next
       }
       const next = new Set(prev)
-      for (const u of selectable) next.add(u.id)
+      for (const u of selectable) {next.add(u.id)}
       return next
     })
   }
@@ -348,15 +349,15 @@ function AdminOverview({
       onFlash('err', `Google Sheets export failed: ${error.message}`)
       return
     }
-    const rows = (data ?? []) as Array<{
+    const rows = (data ?? []) as {
       student_name: string | null
       section: string | null
       event_id: string
       session_type: string | null
       scan_time: string | null
       status: string | null
-    }>
-    const cell = (value: string | null) => `"${(value ?? '').replace(/"/g, '""')}"`
+    }[]
+    const cell = (value: string | null) => `"${(value ?? '').replaceAll('"', '""')}"`
     const lines = ['Date,Timestamp,Name,Section,Event,Session,Status']
     for (const r of rows) {
       const dt = r.scan_time ?? ''
@@ -379,24 +380,25 @@ function AdminOverview({
   }
 
   return (
-    <div className="admin-container">
-      <section className="admin-header">
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div className="kicker">Administration</div>
-          <h1>Admin panel</h1>
-          <p className="welcome-sub">
-            System overview &amp; controls {signedInAs ? `— signed in as ${signedInAs}` : ''}
-          </p>
+    <div className="admin-container campus-task campus-management">
+      <section className="task-heading">
+        <div>
+          <h1>Administration</h1>
+          {signedInAs && <p className="muted">Signed in as {signedInAs}</p>}
         </div>
         <div className="header-actions">
-          <Link to="/archive" className="btn btn-ghost">Archive</Link>
-          <Link to="/admin/officers" className="btn btn-ghost">Manage officers</Link>
-          <Link to="/offline" className="btn btn-ghost">Scan Reviews</Link>
-          <Link to="/officer" className="btn btn-primary">＋ Create Event</Link>
+          <Link to="/events" state={{ createEvent: true }} className="btn btn-primary">Create event</Link>
         </div>
       </section>
 
-      <section aria-label="Admin statistics">
+      <ReviewInbox />
+      <nav className="task-tabs" aria-label="Administration">
+        {unverified.length > 0 && <a href="#pending-members">Pending verification ({unverified.length})</a>}
+        <a href="#members">Members</a><Link to="/admin/officers">Officers</Link>
+        <Link to="/offline">Sync &amp; reviews</Link><Link to="/archive">Archive</Link>
+      </nav>
+      <details className="task-paper">
+        <summary>Organization overview</summary>
         <div className="admin-stats">
           <div className="admin-stat-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
@@ -444,13 +446,10 @@ function AdminOverview({
             </div>
           </div>
         </div>
-      </section>
+      </details>
 
-      <section className="admin-quick-links" aria-label="Admin tools">
-        <div className="section-header">
-          <h2 className="section-title">Admin tools</h2>
-          <span className="small muted">Quick access</span>
-        </div>
+      <details className="task-paper">
+        <summary>Management tools</summary>
         <div className="quick-link-grid">
           <Link to="/admin/officers" className="quick-link">
             <span className="quick-icon"><UserRoundCog /></span>
@@ -478,12 +477,12 @@ function AdminOverview({
             <span className="small muted">Export reports</span>
           </a>
         </div>
-      </section>
+      </details>
 
-      {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <SemesterTools users={records.users} />}
+      {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <details className="task-paper"><summary>Semester management</summary><SemesterTools users={records.users} /></details>}
 
       {unverified.length > 0 && (
-        <section className="admin-section" aria-label="Pending email verification">
+        <section id="pending-members" className="admin-section" aria-label="Pending email verification">
           <div className="section-header">
             <h2>Pending email verification</h2>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -544,7 +543,7 @@ function AdminOverview({
         </section>
       )}
 
-      <section className="admin-section admin-users-panel" aria-label="Recent users">
+      <section id="members" className="admin-section admin-users-panel" aria-label="Recent users">
         <div className="section-header">
           <h2>Recent users</h2>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -770,8 +769,8 @@ function AdminOfficers({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     return officers.filter((u) => {
-      if (year !== 'all' && u.year_level !== year) return false
-      if (!q) return true
+      if (year !== 'all' && u.year_level !== year) {return false}
+      if (!q) {return true}
       return `${u.last_name} ${u.first_name} ${u.student_id}`.toLowerCase().includes(q)
     })
   }, [officers, query, year])
@@ -790,7 +789,7 @@ function AdminOfficers({
   }
 
   async function submitAssign() {
-    if (!modalUser || !modalRole) return
+    if (!modalUser || !modalRole) {return}
     const target = modalUser
     const role = modalRole
     closeModal()
@@ -798,10 +797,9 @@ function AdminOfficers({
   }
 
   return (
-    <div className="admin-container">
+    <div className="admin-container campus-task campus-management">
       <div className="admin-header">
         <div>
-          <div className="kicker">Administration</div>
           <h1>Manage officers</h1>
           <p className="welcome-sub">Assign and remove officer roles</p>
         </div>
