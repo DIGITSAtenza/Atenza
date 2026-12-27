@@ -6,36 +6,43 @@ const rings = Array.from({ length: 84 }, (_, i) => {
   return { x, y, angle: (1.5 * i * 360) / 84, width: 98 + 22 * Math.sin(3 * t), depth: Math.cos(t + 0.7) }
 }).sort((a, b) => a.depth - b.depth)
 
-export default function Poster() {
+import { useId } from 'react'
+
+export default function Poster({ title, year = '2027', organization = 'DIGITS / LNU' }: {
+  title?: string; year?: string; organization?: string
+}) {
+  const id = useId()
+  const headline = (title || 'IT WEEK').replace(new RegExp(`\\s+${year}$`), '').toUpperCase()
+  const size = Math.min(113, 800 / Math.max(1, headline.length))
   return (
     <svg
       viewBox="0 0 960 420"
       role="img"
-      aria-label="DIGITS IT Week 2027. January 18 to 22 at LNU. Build beyond the screen."
+      aria-label={title ? `${organization} · ${title}` : 'DIGITS IT Week 2027. January 18 to 22 at LNU. Build beyond the screen.'}
       className="poster"
     >
       <defs>
-        <linearGradient id="paper" x2=".96" y2=".5">
+        <linearGradient id={`${id}-paper`} x2=".96" y2=".5">
           <stop stopColor="#41001d" />
           <stop offset=".65" stopColor="#8c052f" />
           <stop offset="1" stopColor="#b31a38" />
         </linearGradient>
-        <linearGradient id="ink" x2=".6" y2="1">
+        <linearGradient id={`${id}-ink`} x2=".6" y2="1">
           <stop stopColor="#fff7b6" />
           <stop offset=".38" stopColor="#ffbd49" />
           <stop offset="1" stopColor="#f96145" />
         </linearGradient>
-        <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse">
+        <pattern id={`${id}-grid`} width="38" height="38" patternUnits="userSpaceOnUse">
           <path d="M38 0H0V38" fill="none" stroke="#ffaba0" strokeWidth="1" />
         </pattern>
-        <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+        <pattern id={`${id}-dots`} width="5" height="5" patternUnits="userSpaceOnUse">
           <circle cx="2" cy="2" r=".95" fill="#fcb36f" />
         </pattern>
       </defs>
-      <path fill="url(#paper)" d="M0 0h960v420H0z" />
-      <path opacity=".25" fill="url(#grid)" d="M440 0h520v420H440z" />
-      <circle cx="80" cy="475" r="176" fill="url(#dots)" opacity=".22" />
-      <g fill="#640322" stroke="url(#ink)" strokeWidth="3.5">
+      <path fill={`url(#${id}-paper)`} d="M0 0h960v420H0z" />
+      <path opacity=".25" fill={`url(#${id}-grid)`} d="M440 0h520v420H440z" />
+      <circle cx="80" cy="475" r="176" fill={`url(#${id}-dots)`} opacity=".22" />
+      <g fill="#640322" stroke={`url(#${id}-ink)`} strokeWidth="3.5">
         {rings.map((r) => (
           <ellipse
             key={r.angle}
@@ -49,14 +56,14 @@ export default function Poster() {
       </g>
       <g fill="#fff7d9" fontFamily="Arial, sans-serif" fontWeight="900">
         <text x="54" y="65" fontSize="19" letterSpacing="4">
-          DIGITS / LNU
+          {organization.toUpperCase().slice(0, 25)}
         </text>
         <g transform="translate(65 0) skewX(-6)" letterSpacing="-7" strokeWidth="4" fontSize="113">
-          <text x="0" y="190" stroke="#fff7d9">
-            IT WEEK
+          <text x="0" y="190" stroke="#fff7d9" fontSize={size} letterSpacing={-size * 0.06} strokeWidth={size * 0.035} textLength="428" lengthAdjust="spacingAndGlyphs">
+            {headline}
           </text>
           <text x="0" y="299" fill="#ffd15d" stroke="#ffd15d" fontSize="138">
-            2027
+            {year}
           </text>
         </g>
         <text x="55" y="368" fontSize="22" letterSpacing=".6">
