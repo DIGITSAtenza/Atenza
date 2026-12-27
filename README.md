@@ -1,5 +1,7 @@
 # Atenza · DIGITS attendance and student services
 
+**Open Atenza (production):** <https://digits-attendance.pages.dev/>
+
 Atenza helps students prove attendance at campus events and helps officers reconcile records when the connection fails. Students present an event QR code. Officers scan it on arrival and departure, then resolve outstanding uploads before assessing sanctions.
 
 **Joining the team? [Start here](docs/START_HERE.md)** · [Jairus — UI/UX](docs/team/JAIRUS.md) · [Jan — attendance](docs/team/JAN.md) · [JD — finance](docs/team/JD.md) · [All documentation](docs/README.md)
@@ -10,6 +12,8 @@ Atenza helps students prove attendance at campus events and helps officers recon
 | [Staging](https://atenza-staging.pages.dev/) | Integration tests with assigned synthetic accounts |
 | [Interactive redesign](https://atenza-staging.pages.dev/preview/) | Try phone and desktop layouts, themes and simulated roles |
 | [Finance Test Desk](https://atenza-staging.pages.dev/finance/test) | Rehearse collection, verification and clearance; reload resets the example |
+| [Production API health](https://atenza-api.russelmarasigan6.workers.dev/health) | Verify the live production Worker API |
+| [Staging API health](https://atenza-api-test.russelmarasigan6.workers.dev/health) | Verify the live staging Worker API |
 | [Issues](https://github.com/DIGITSAtenza/Atenza/issues) · [Actions](https://github.com/DIGITSAtenza/Atenza/actions) | Choose a task and check pull request results |
 
 ## What works today
