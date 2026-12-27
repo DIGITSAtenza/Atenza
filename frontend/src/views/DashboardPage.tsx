@@ -130,7 +130,7 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
   </div>
 }
 
-function Attendance({ profile, total }: { profile: UserProfile; total: number | null }) {
+export function Attendance({ profile, total }: { profile: UserProfile; total: number | null }) {
   const [open, setOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [records, setRecords] = useState<Scan[] | null>()

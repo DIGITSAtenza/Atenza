@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Archive, ChevronRight, MapPin, Plus, QrCode } from 'lucide-react'
+import { Attendance } from './DashboardPage'
+import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { manilaDate } from '../lib/attendanceDate'
 import type { AttendanceEvent } from '../lib/types'
-import { canCreateEvents } from '../lib/types'
+import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
 const DEFAULT_TIMES = {
   am_timein_start: '08:00',
@@ -47,12 +50,19 @@ const BLANK_FORM: EventForm = {
 }
 
 const STATUS_TABS = ['all', 'upcoming', 'active', 'completed', 'cancelled'] as const
+const periods = ['Today', 'Upcoming', 'Past', 'All'] as const
+const month = new Intl.DateTimeFormat('en-PH', { month: 'short', timeZone: 'Asia/Manila' })
 
 export default function EventsPage() {
   const { profile, roles } = useAuth()
   const canCreate = canCreateEvents(profile, roles)
+  const officer = canUseOfficerTools(profile, roles)
+  const [params, setParams] = useSearchParams()
+  const [failed, setFailed] = useState(false)
+  const [reload, setReload] = useState(0)
 
   const [events, setEvents] = useState<AttendanceEvent[] | null>(null)
+  const [total, setTotal] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<EventForm>({ ...BLANK_FORM })
   const [showForm, setShowForm] = useState(false)
@@ -60,26 +70,29 @@ export default function EventsPage() {
   const navigate = useNavigate()
   useEffect(() => {
     if (!canCreate || !location.state?.createEvent) return
+    setForm(f => ({ ...f, event_date: f.event_date || manilaDate() }))
     setShowForm(true)
     navigate('/events', { replace: true, state: null })
   }, [canCreate, location.state, navigate])
   const [saving, setSaving] = useState(false)
-  const [filter, setFilter] = useState<(typeof STATUS_TABS)[number]>('all')
-
-  async function load() {
-    const { data, error: e } = await supabase
-      .from('events')
-      .select('*')
+  const orgId = profile?.org_id
+  useEffect(() => {
+    if (!orgId) return
+    let active = true
+    setFailed(false)
+    setEvents(null)
+    void supabase.from('events').select('*', { count: 'exact' }).eq('org_id', orgId)
       .order('event_date', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(200)
-    if (e) setError(e.message)
-    else setEvents(data ?? [])
-  }
-
-  useEffect(() => {
-    void load()
-  }, [])
+      .then(({ data, count, error }) => {
+        if (!active) return
+        setTotal(count)
+        if (error) setFailed(true)
+        else setEvents(data ?? [])
+      })
+    return () => { active = false }
+  }, [orgId, reload])
 
   function setField<K extends keyof EventForm>(key: K, value: EventForm[K]) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -121,100 +134,81 @@ export default function EventsPage() {
     invalidateStudentEvents()
     setForm({ ...BLANK_FORM })
     setShowForm(false)
-    void load()
+    setParams({ period: 'All' }, { replace: true })
+    setReload(n => n + 1)
   }
 
-  const filtered = (events ?? []).filter((e) => filter === 'all' || (e.status ?? 'upcoming') === filter)
+  const today = manilaDate()
+  const period = periods.find(p => p === params.get('period')) ??
+    (events?.some(e => e.event_date === today) ? 'Today' : 'Upcoming')
+  const status = STATUS_TABS.find(s => s === params.get('status')) ?? 'all'
+  const filtered = (events ?? []).filter(e => {
+    if (status !== 'all' && (e.status ?? 'upcoming') !== status) return false
+    if (period === 'Today') return e.event_date === today
+    if (period === 'Upcoming') return e.event_date > today
+    if (period === 'Past') return e.event_date < today
+    return true
+  })
+  if (period === 'Upcoming') filtered.sort((a, b) => a.event_date.localeCompare(b.event_date))
 
   return (
-    <div className="officer-dashboard">
-      <section className="dashboard-header">
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div className="kicker">Events</div>
+    <div className="campus-home campus-events">
+      <div className="home-row">
           <h1>Events</h1>
-          <p className="welcome-text">
-            <span>All attendance events</span>
-            <span style={{ opacity: 0.35 }}>•</span>
-            <span>{events?.length ?? 0} total</span>
-          </p>
-        </div>
-        <div className="header-actions">
-          <Link to="/officer" className="btn btn-ghost">← Officer Hub</Link>
-          <Link to="/archive" className="btn btn-ghost">🗄️ Archive</Link>
-          {canCreate && import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
-            <Link to="/finance" className="btn btn-ghost">Event contributions</Link>
-          )}
           {canCreate && (
             <button type="button" className="btn btn-primary" onClick={() => {
+              setError(null)
               if (!form.event_date) setField('event_date', manilaDate())
               setShowForm(true)
             }}>
-              ＋ Create Event
+              <Plus /> Create event
             </button>
           )}
+      </div>
+      <div role="group" className="home-filters" aria-label="Event dates">
+        {periods.map(p => <button key={p} aria-pressed={period === p}
+          onClick={() => setParams({ period: p, status }, { replace: true })}>{p}</button>)}
+      </div>
+      <section className="home-paper" aria-label="Event list">
+        <div className="home-row">
+          <h2>{period === 'Today' ? 'Today’s events' : `${period} events`}</h2>
+          <select aria-label="Event status" value={status}
+            onChange={e => setParams({ period, status: e.target.value }, { replace: true })}>
+            {STATUS_TABS.map(s => <option key={s} value={s}>{s === 'all' ? 'All statuses' : s[0].toUpperCase() + s.slice(1)}</option>)}
+          </select>
         </div>
-      </section>
-
-      {error && <div className="flash-message flash-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
-
-      <section className="events-section" aria-label="Event list">
-        <div className="section-header">
-          <h2>All Events</h2>
-          <span className="badge badge-muted">{filtered.length} shown</span>
-        </div>
-
-        <div role="group" aria-label="Filter by status" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          {STATUS_TABS.map((t) => {
-            const count = (events ?? []).filter((e) => t === 'all' || (e.status ?? 'upcoming') === t).length
-            return (
-              <button
-                key={t}
-                type="button"
-                className={`btn btn-sm ${filter === t ? 'btn-primary' : 'btn-ghost'}`}
-                aria-pressed={filter === t}
-                onClick={() => setFilter(t)}
-              >
-                {t === 'all' ? 'All' : t} ({count})
-              </button>
-            )
-          })}
-        </div>
-
-        {!events ? (
-          <p className="small muted">Loading…</p>
+        {failed ? <p role="alert">Couldn’t load events. <button className="btn" onClick={() => setReload(n => n + 1)}>Retry</button></p> : !events ? (
+          <p role="status">Loading events…</p>
         ) : filtered.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-icon">📅</div>
-            <p><strong>No events</strong><br />Nothing matches this filter.</p>
-          </div>
+          <p role="status">{events.length ? <>No matches. <button className="btn" onClick={() => setParams({ period: 'All' }, { replace: true })}>Show all events</button></> : 'No events have been posted yet.'}</p>
         ) : (
-          <div className="events-list">
-            {filtered.map((e) => (
-              <div className="event-card" key={e.id}>
-                <div className="event-info">
-                  <h3 title={e.event_name}>{e.event_name}</h3>
-                  <p>
-                    <span>📅 {e.event_date}</span>
-                    <span style={{ opacity: 0.35 }}>•</span>
-                    <span>📍 {e.venue || 'TBA'}</span>
-                  </p>
-                  <div className="event-meta">
-                    <span className={`status-badge status-${(e.status ?? 'upcoming').toLowerCase()}`}>
-                      {e.status ?? 'upcoming'}
-                    </span>
-                    {!!e.has_am_session && <span className="session-pill am">🌅 AM</span>}
-                    {!!e.has_pm_session && <span className="session-pill pm">🌇 PM</span>}
-                    <span className="small muted" style={{ marginLeft: 2 }}>{e.event_id}</span>
-                  </div>
-                </div>
-                <div className="event-actions">
-                  <Link to={`/events/${e.event_id}`} className="btn btn-sm btn-primary">View</Link>
-                </div>
-              </div>
-            ))}
-          </div>
+          filtered.map(e => <article className="calendar-entry" key={e.id}>
+            <Link className="calendar-link" to={`/events/${encodeURIComponent(e.event_id)}${location.search}`}>
+              <time className="campus-date" dateTime={e.event_date}>
+                <small>{month.format(new Date(`${e.event_date}T00:00:00+08:00`))}</small><b>{e.event_date.slice(-2)}</b>
+              </time>
+              <span>
+                <b>{e.event_name}</b>
+                <small><MapPin /> {e.venue || 'Venue to be confirmed'}</small>
+                <small>{e.event_date.slice(0, 4)} · {e.event_id}</small>
+                <small>{[e.has_am_session && `AM ${e.am_timein_start || 'TBA'}`, e.has_pm_session && `PM ${e.pm_timein_start || 'TBA'}`].filter(Boolean).join(' · ')}</small>
+              </span>
+              <ChevronRight />
+            </Link>
+            <div className="home-row">
+              <span className={`status-badge status-${e.status ?? 'upcoming'}`}>{e.status ?? 'upcoming'}</span>
+              {e.event_date >= today && !['completed', 'cancelled'].includes(e.status ?? '') &&
+                <Link className="btn" aria-label={`My ID for ${e.event_name}`} to={`/my-qr?event_id=${encodeURIComponent(e.event_id)}`}><QrCode />My ID</Link>}
+            </div>
+          </article>)
         )}
       </section>
+      {profile && <Attendance profile={profile} total={total} />}
+      {officer && <nav className="home-row" aria-label="Event tools">
+        <Link to="/officer">Officer hub</Link>
+        <Link to="/archive"><Archive /> Archive</Link>
+        {canCreate && import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance">Event contributions</Link>}
+      </nav>}
 
       {canCreate && showForm && (
         <Modal id="createEventModal" titleId="createEventTitle" dismiss={() => setShowForm(false)}>
@@ -225,6 +219,7 @@ export default function EventsPage() {
             </div>
             <div className="modal-body">
               <form onSubmit={createEvent}>
+                {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
                 <div className="form-row">
                   <div className="form-group">
                     <label htmlFor="eventName">Event Name *</label>
@@ -270,7 +265,7 @@ export default function EventsPage() {
                 </div>
 
                 <hr className="divider" />
-                <h3>🌅 AM Session</h3>
+                <h3>Morning session</h3>
                 <div className="form-group" style={{ marginBottom: 10 }}>
                   <label className="check-label">
                     <input
@@ -307,7 +302,7 @@ export default function EventsPage() {
                 )}
 
                 <hr className="divider" />
-                <h3>🌇 PM Session</h3>
+                <h3>Afternoon session</h3>
                 <div className="form-group" style={{ marginBottom: 10 }}>
                   <label className="check-label">
                     <input
