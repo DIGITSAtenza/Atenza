@@ -13,6 +13,8 @@ const SignInPage = lazy(() => import('./views/SignInPage'))
 const RegisterPage = lazy(() => import('./views/RegisterPage'))
 const LinkProfilePage = lazy(() => import('./views/LinkProfilePage'))
 const DashboardPage = lazy(() => import('./views/DashboardPage'))
+const FinancePage = lazy(() => import('./views/FinancePage'))
+const LedgerPage = lazy(() => import('./views/LedgerPage'))
 const SettingsPage = lazy(() => import('./views/SettingsPage'))
 const AdminPage = lazy(() => import('./views/AdminPage'))
 const OfficerPage = lazy(() => import('./views/OfficerPage'))
@@ -59,6 +61,13 @@ function App() {
         <Suspense fallback={<LoadingPage />}>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
+          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <>
+            <Route path="/finance/test" element={<LedgerPage demo />} />
+            <Route path="/finance/desk" element={<RouteGuard><Layout><LedgerPage /></Layout></RouteGuard>} />
+          </>}
+          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
+            <Route path="/finance" element={<RouteGuard><Layout><FinancePage /></Layout></RouteGuard>} />
+          )}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/register-email" element={<RegisterPage />} />

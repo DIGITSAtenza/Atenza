@@ -271,9 +271,9 @@ export default function SanctionsPage() {
                     <td className="small">{new Date(s.created_at).toLocaleDateString()}</td>
                     {manager && (
                       <td>
-                        <button className="btn btn-sm btn-primary" type="button" onClick={() => void toggleStatus(s)}>
+                        {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' ? <Link to="/finance/desk">Payments</Link> : <button className="btn btn-sm btn-primary" type="button" onClick={() => void toggleStatus(s)}>
                           {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
-                        </button>
+                        </button>}
                       </td>
                     )}
                   </tr>

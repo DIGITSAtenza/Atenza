@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { post, project, type Book } from '../../shared/ledger'
 import type { MiddlewareHandler } from 'hono'
 import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
@@ -146,6 +147,51 @@ export function createApp() {
 
   // Single scan: mirrors the legacy POST /api/scan-qr shape, but writes through
   // the audited `record_scan` SECURITY DEFINER RPC so the two-lane freeze holds.
+  app.post('/api/finance', requireUser, async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    if (c.env.SUPABASE_URL.replace(/\/$/, '') !== 'https://dvnsnsfcltfoysfslxnu.supabase.co') {
+      throw new HTTPException(404, { message: 'Finance testing is staging only.' })
+    }
+    const input = asRecord(await readJsonBody(c))
+    if (!input || !Number.isSafeInteger(input.org)) { throw new HTTPException(400, {message:'Organization required'}) }
+    const request = str(input.request)
+    const journal = (entries: Book['log'] | null) => serviceRest<Book & { actor: string }>(c.env, '/rest/v1/rpc/finance_journal', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_auth: c.get('authUser').id,
+        p_org: input.org,
+        p_request: request || null,
+        p_version: str(input.revision),
+        p_entries: entries,
+      }),
+    })
+    const book = await journal(null)
+    const { actor } = book
+    const { commands } = input
+    if (!commands) { return c.json(project(book, actor)) }
+    if (!Array.isArray(commands) || !commands.length || commands.length > MAX_BATCH_SIZE || !request) {
+      throw new HTTPException(400, { message: 'Invalid batch' })
+    }
+    if (book.log.some(e => e.id === `${request}:1` && e.actor === actor)) {
+      return c.json(project(book, actor))
+    }
+    if (book.revision !== input.revision) {
+      return c.json({ error: 'Records changed. Refresh before submitting.' }, 409)
+    }
+    const start = book.log.length
+    try {
+      for (const [index, raw] of commands.entries()) {
+        const command = asRecord(raw)
+        if (!command) { throw new Error('Invalid command') }
+        post(book, actor, { ...command, action: str(command.action) }, `${request}:${index + 1}`, new Date().toISOString())
+      }
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : 'Invalid transaction' }, 400)
+    }
+    const saved = await journal(book.log.slice(start))
+    return c.json(project(saved, saved.actor))
+  })
+
   app.post('/api/scan-qr', requireUser, async (c) => {
     const body = asRecord(await readJsonBody(c))
     if (!body) throw new HTTPException(400, { message: 'JSON body required' })

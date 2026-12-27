@@ -1,0 +1,7 @@
+# Atenza · Campus workspace
+
+Use the [master blueprint](docs/ATENZA_UI_UX_MASTER_BLUEPRINT.md) as the design contract. The preview is an operational surface. Lead with the organization’s timely post and next action, not a welcome banner. Use a quiet neutral canvas, white or charcoal surfaces, thin dividers, Plus Jakarta Sans, Lucide, maroon actions and gold highlights. Place expressive artwork inside posts, not behind controls.
+
+Use five stable destinations. Center them on desktop, anchor them to the bottom on phones. Contextual rails collapse before the main task becomes cramped. The preview frame is a container: choosing tablet or phone changes the actual layout, not a scaled image. Use native dialogs and keyboard-operable controls. Reserve movement for short, interruptible feedback. Respect reduced motion and maintain the full operational scan cooldown.
+
+Prototype review: Home → event → ID; representative → Treasurer → Secretary; officer → offline scan → review; representative → post approval; administrator → filtered member list. Inspect 320px through desktop, light and dark, keyboard, text spacing, and synthetic-only boundaries before integration.

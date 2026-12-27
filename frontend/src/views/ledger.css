@@ -1,0 +1,105 @@
+.ledger {
+  max-width: 940px;
+  margin: 2rem auto;
+  padding: 0 16px 5rem;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.ledger .line,
+.ledger nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+.ledger nav {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.ledger fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.ledger article {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.ledger button,
+.ledger summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font: inherit;
+  border-radius: 9px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin: 3px;
+}
+.ledger button[aria-pressed='true'],
+.ledger button[type='submit'] {
+  background: #800020;
+  color: white;
+}
+.ledger button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ledger label {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.9rem;
+}
+.ledger input:not([type='checkbox']),
+.ledger select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  margin: 6px 0 12px;
+  font: inherit;
+}
+.ledger form,
+.ledger .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  align-items: center;
+  margin: 1rem 0;
+}
+.ledger [role='alert'],
+.ledger [role='status']:not(:empty) {
+  padding: 12px;
+  background: var(--surface);
+  border-left: 4px solid #ba8729;
+  position: sticky;
+  top: 4rem;
+  z-index: 2;
+}
+.ledger :focus-visible {
+  outline: 3px solid #268cca;
+  outline-offset: 2px;
+}
+@media print {
+  body:has(.ledger) :is(nav, header, footer, button, .no-print, form, [role='status']) {
+    display: none !important;
+  }
+  .ledger,
+  .ledger * {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+  .ledger article {
+    break-inside: avoid;
+  }
+}
