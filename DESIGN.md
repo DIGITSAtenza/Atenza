@@ -1,5 +1,7 @@
 # Atenza · Campus workspace
 
+Home uses the latest ten organization announcements, showing urgent items first, plus the next event and personal reminders. Use Events to see more check-in times, My ID to open the selected event QR, and My attendance for totals and recent scans. This replaces the automatic event popup. Saved posts, expiring pins and scheduled publishing remain preview concepts.
+
 Authenticated navigation: students open their ID directly from QR. Scanners choose My ID or Scan attendance. Menu opens the shortcuts drawer at every width. Authorized event creators can open the event form there. When Finance is off, the fourth tab is labeled Sanctions. When Finance is on, Sanctions stays separate in Menu. Search is deferred until it can return real results.
 
 Use the [master blueprint](docs/ATENZA_UI_UX_MASTER_BLUEPRINT.md) as the design contract. The preview is an operational surface. Lead with the organization’s timely post and next action, not a welcome banner. Use a quiet neutral canvas, white or charcoal surfaces, thin dividers, Plus Jakarta Sans, Lucide, maroon actions and gold highlights. Place expressive artwork inside posts, not behind controls.

@@ -525,7 +525,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/notifications" className="campus-event">
               <Bell />
-              <span><b>Notifications</b><small>{unread > 0 ? `${unread} unread` : 'You are all caught up'}</small></span>
+              <span><b>Notifications</b><small>{unread > 0 ? `${unread} unread` : 'View your inbox'}</small></span>
             </Link>
           </div>
         </aside>

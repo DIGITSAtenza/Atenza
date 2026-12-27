@@ -1,519 +1,175 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarDays, History, Megaphone, QrCode, ScanLine } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import Modal from '../components/Modal'
-import { supabase } from '../lib/supabase'
-import { studentEvents, type StudentEvent } from '../lib/studentEvents'
-import { Archive, CalendarDays, ChartNoAxesCombined, CircleCheck, CircleDashed, CircleX, Clock3, History, Megaphone, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
-import {
-  canAccessAdminPanel,
-  canCreateEvents,
-  FINANCE_ROLES,
-  canUseOfficerTools,
-  type AttendanceRecord,
-  type AttendanceSummary,
-  type Notification,
-} from '../lib/types'
+import { studentEvents, type StudentEvent } from '../lib/studentEvents'
+import { supabase } from '../lib/supabase'
+import { SESSION_LABELS, type UserProfile, type Announcement, type AttendanceRecord, type Notification } from '../lib/types'
+import './campus-home.css'
 
-interface Stats {
-  total: number
-  present: number
-  late: number
-  incomplete: number
-  absent: number
+const filters = ['All', 'Announcements', 'Events'] as const
+type Post = Pick<Announcement, 'id' | 'title' | 'message' | 'priority' | 'created_at' | 'event_id'>
+type Reminder = Pick<Notification, 'id' | 'title' | 'message'>
+type Scan = Pick<AttendanceRecord, 'id' | 'event_id' | 'session_type' | 'scan_time' | 'status'>
+
+export default function DashboardPage() {
+  const { profile, scanner, session } = useAuth()
+  if (!profile) return <p role="status">Loading your campus feed…</p>
+  return <CampusHome key={`${profile.org_id}:${profile.id}`} profile={profile}
+    canScan={!!scanner && scanner.auth_user_id === session?.user.id} />
 }
 
-const EMPTY_STATS: Stats = { total: 0, present: 0, late: 0, incomplete: 0, absent: 0 }
-
-/** Port of `templates/dashboard.html`. */
-export default function DashboardPage() {
-  const { profile, roles } = useAuth()
-  const navigate = useNavigate()
-
-  const [events, setEvents] = useState<StudentEvent[]>([])
-  const [stats, setStats] = useState<Stats>(EMPTY_STATS)
-  const [recent, setRecent] = useState<AttendanceRecord[]>([])
-  const [notifications, setNotifications] = useState<Notification[]>([])
-  const [loading, setLoading] = useState(true)
-  const [failed, setFailed] = useState({ events: false, summary: false, recent: false })
+function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boolean }) {
+  const [filter, setFilter] = useState<typeof filters[number]>('All')
+  const [posts, setPosts] = useState<Post[] | null>()
+  const [events, setEvents] = useState<StudentEvent[] | null>()
+  const [total, setTotal] = useState(0)
+  const [notes, setNotes] = useState<Reminder[]>([])
+  const [noteError, setNoteError] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [popupOpen, setPopupOpen] = useState(false)
-  const [dontShowAgain, setDontShowAgain] = useState(true)
-  const popupKey = profile ? `atenza:events-hidden:${profile.org_id}:${profile.id}` : null
-
-  const canScan = canUseOfficerTools(profile, roles)
-  const isAdminAccess = canAccessAdminPanel(profile, roles)
-  const canCreate = canCreateEvents(profile, roles)
-
-  const upcoming = useMemo(() => {
-    const today = manilaDate()
-    return events
-      .filter((event) => {
-        const status = (event.status ?? 'upcoming').toLowerCase()
-        if (status === 'completed' || status === 'cancelled') return false
-        return event.event_date >= today || status === 'active'
-      })
-      .slice(0, 8)
-  }, [events])
+  const { org_id, id } = profile
 
   useEffect(() => {
     let active = true
-    async function load() {
-      setLoading(true)
-      const [eventsRes, summaryRes, recentRes] = await Promise.all([
-        profile ? studentEvents(profile) : { data: [], count: 0, error: null },
-        profile
-          ? supabase.from('attendance_summary').select('overall_status').eq('org_id', profile.org_id).eq('student_id', profile.student_id)
-          : Promise.resolve({ data: [], error: null }),
-        profile
-          ? supabase
-              .from('attendance')
-              .select('id,event_id,student_name,session_type,scan_time,status')
-              .eq('org_id', profile.org_id)
-              .eq('student_id', profile.student_id)
-              .order('scan_time', { ascending: false })
-              .limit(10)
-          : Promise.resolve({ data: [], error: null }),
-      ])
+    setPosts(undefined)
+    setEvents(undefined)
+    void supabase.from('announcements').select('id,title,message,priority,created_at,event_id')
+      .eq('org_id', org_id).order('created_at', { ascending: false }).limit(10)
+      .then(({ data, error }) => {
+        if (active) setPosts(error ? null : data ?? [])
+      })
+    void studentEvents(profile).then(({ data, count, error }) => {
       if (!active) return
-      setFailed({ events: !!eventsRes.error, summary: !!summaryRes.error, recent: !!recentRes.error })
-      setEvents([...(eventsRes.data ?? [])].reverse())
+      setTotal(count ?? data?.length ?? 0)
+      const today = manilaDate()
+      setEvents(error ? null : [...(data ?? [])].reverse().filter(event =>
+        event.event_date >= today && !['completed', 'cancelled'].includes(event.status?.toLowerCase() ?? '')
+      ).slice(0, 8))
+    })
+    void supabase.from('notifications').select('id,title,message').eq('org_id', org_id)
+      .eq('user_id', id).eq('type', 'event').eq('is_read', 0).order('created_at', { ascending: false }).limit(5)
+      .then(({ data, error }) => {
+        if (!active) return
+        setNoteError(!!error)
+        setNotes(data ?? [])
+      })
+    return () => { active = false }
+  }, [profile, org_id, id, attempt])
 
-      const summaries = (summaryRes.data ?? []) as AttendanceSummary[]
-      const next: Stats = { ...EMPTY_STATS, total: eventsRes.count ?? eventsRes.data?.length ?? 0 }
-      for (const row of summaries) {
-        const status = (row.overall_status ?? '').toLowerCase()
-        if (status === 'present') next.present += 1
-        else if (status === 'late') next.late += 1
-        else if (status === 'incomplete') next.incomplete += 1
-        else if (status === 'absent') next.absent += 1
-      }
-      setStats(next)
-      setRecent((recentRes.data ?? []) as AttendanceRecord[])
-
-      if (profile) {
-        const { data: notes } = await supabase
-          .from('notifications')
-          .select('id,title,message')
-          .eq('org_id', profile.org_id)
-          .eq('user_id', profile.id)
-          .eq('type', 'event')
-          .eq('is_read', 0)
-          .order('created_at', { ascending: false })
-          .limit(5)
-        if (active) setNotifications((notes ?? []) as Notification[])
-      }
-      if (active) setLoading(false)
-
-    }
-    void load()
-    return () => {
-      active = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id, profile?.org_id, attempt])
-
-  useEffect(() => {
-    setPopupOpen(false)
-    if (loading || !popupKey || !upcoming.length) return
-    const timer = window.setTimeout(() => {
-      try {
-        const hiddenDay = localStorage.getItem(popupKey)
-        if (hiddenDay === manilaDate()) return
-        // Older versions saved event IDs without a dismissal date.
-        if (hiddenDay === null) {
-          const seen = JSON.parse(localStorage.getItem('digits_seen_events') || '[]')
-          if (Array.isArray(seen) && upcoming.every(event => seen.includes(event.event_id))) {
-            localStorage.setItem(popupKey, manilaDate())
-            return
-          }
-        }
-        setPopupOpen(true)
-      } catch {
-        // Avoid nagging users if browser storage is unavailable.
-      }
-    }, 600)
-    return () => window.clearTimeout(timer)
-  }, [loading, popupKey, upcoming])
-
-  function savePopupChoice(hide: boolean) {
-    if (!popupKey) return
-    try {
-      localStorage.setItem(popupKey, hide ? manilaDate() : '')
-    } catch {
-      // Closing the dialog must still work with storage disabled.
-    }
-  }
-
-  function closePopup() {
-    savePopupChoice(dontShowAgain)
-    setPopupOpen(false)
-  }
-
-  async function dismissNotifications() {
-    setNotifications([])
-    if (!profile) return
-    await supabase
-      .from('notifications')
-      .update({ is_read: 1 })
-      .eq('user_id', profile.id)
-      .eq('type', 'event')
-      .eq('is_read', 0)
+  async function markRead() {
+    setSaving(true)
+    const { error } = await supabase.from('notifications').update({ is_read: 1 })
+      .eq('org_id', org_id).eq('user_id', id).eq('type', 'event').in('id', notes.map(note => note.id))
+    setSaving(false)
+    setNoteError(!!error)
+    if (error) return
+    setNotes([])
     window.dispatchEvent(new Event('atenza:notifications-read'))
   }
 
-  const displayName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Student'
+  function postCard(post: Post) {
+    return <article className="home-paper" key={post.id}>
+      <div className="home-row home-meta">
+        <Megaphone /> Announcement
+        {post.priority === 'urgent' && <strong className="badge status-absent">Urgent</strong>}
+        {post.priority === 'high' && <strong className="badge status-late">High priority</strong>}
+        {post.created_at && <time dateTime={post.created_at}>{manilaTimestamp(post.created_at)}</time>}
+      </div>
+      <h2>{post.title}</h2>
+      {post.message && <p className="home-message">{post.message}</p>}
+      {post.event_id && <Link to={`/events/${encodeURIComponent(post.event_id)}`}>View event</Link>}
+    </article>
+  }
 
-  return (
-    <div className="dashboard-container">
-      {notifications.length > 0 && (
-        <div id="eventNotifBanner" className="event-notif-banner" role="status" aria-live="polite">
-          <div className="event-notif-banner__head">
-            <span className="event-notif-banner__title">
-              📣 {notifications.length} new event{notifications.length === 1 ? '' : 's'} posted
-            </span>
-            <button
-              type="button"
-              id="dismissEventNotifs"
-              className="event-notif-banner__close"
-              aria-label="Dismiss event notifications"
-              onClick={() => void dismissNotifications()}
-            >
-              ✕
-            </button>
-          </div>
-          <div className="event-notif-banner__items">
-            {notifications.map((note) => (
-              <div className="event-notif-banner__item" key={note.id}>
-                <strong>{note.title}</strong>
-                <span className="small muted">{note.message}</span>
-              </div>
-            ))}
-          </div>
-          <a href="#upcomingSection" className="event-notif-banner__link">View upcoming events ↓</a>
-        </div>
-      )}
-
-      {!loading && Object.values(failed).some(Boolean) && <div className="flash-message flash-warning" role="alert">
-        Some dashboard data is unavailable. Check your connection.{' '}
-        <button type="button" className="btn btn-sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
-      </div>}
-
-      <section className="welcome-section campus">
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="kicker">My attendance</div>
-          <h1>Welcome, {profile?.first_name || displayName}</h1>
-          <p className="welcome-sub">
-            <span>{profile?.student_id ?? '—'}</span>
-            <span style={{ opacity: 0.35 }}>•</span>
-            <span>{profile?.section ?? '—'}</span>
-            {profile?.year_level && profile.year_level !== 'N/A' && (
-              <>
-                <span style={{ opacity: 0.35 }}>•</span>
-                <span>{profile.year_level}</span>
-              </>
-            )}
-          </p>
-          <div className="welcome-meta">
-            {isAdminAccess ? (
-              <span className="badge badge-admin">Admin Access</span>
-            ) : canScan ? (
-              <span className="badge badge-officer">Officer — {roles.join(', ')}</span>
-            ) : (
-              <span className="badge badge-muted">Student</span>
-            )}
-            {profile?.is_verified === 1 && <span className="status-badge status-present">Verified</span>}
-          </div>
-        </div>
-      </section>
-
-      <section aria-label="Attendance statistics" aria-busy={loading}>
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-icon"><CalendarDays /></div>
-            <div className="stat-info">
-              <span className="stat-value">{loading || failed.events ? '—' : stats.total}</span>
-              <span className="stat-label">Total Events</span>
-            </div>
-          </div>
-          <div className="stat-card stat-present">
-            <div className="stat-icon"><CircleCheck /></div>
-            <div className="stat-info">
-              <span className="stat-value">{loading || failed.summary ? '—' : stats.present}</span>
-              <span className="stat-label">Present</span>
-            </div>
-          </div>
-          <div className="stat-card stat-late">
-            <div className="stat-icon"><Clock3 /></div>
-            <div className="stat-info">
-              <span className="stat-value">{loading || failed.summary ? '—' : stats.late}</span>
-              <span className="stat-label">Late</span>
-            </div>
-          </div>
-          <div className="stat-card stat-incomplete">
-            <div className="stat-icon"><CircleDashed /></div>
-            <div className="stat-info">
-              <span className="stat-value">{loading || failed.summary ? '—' : stats.incomplete}</span>
-              <span className="stat-label">Incomplete</span>
-            </div>
-          </div>
-          <div className="stat-card stat-absent">
-            <div className="stat-icon"><CircleX /></div>
-            <div className="stat-info">
-              <span className="stat-value">{loading || failed.summary ? '—' : stats.absent}</span>
-              <span className="stat-label">Absent</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="quick-actions" aria-label="Quick actions">
-        <div className="section-header">
-          <h2 className="section-title">Quick actions</h2>
-        </div>
-        <div className="action-grid">
-          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance/desk" className="action-card">
-            <span className="action-label">My payments</span>
-            <span className="small muted">Balance, receipts and clearance</span>
-          </Link>}
-          <Link to="/my-qr" className="action-card">
-            <span className="action-icon"><QrCode /></span>
-            <span className="action-label">Generate QR</span>
-            <span className="small muted">For your next event</span>
-          </Link>
-          {canScan && (
-            <Link to="/scan" className="action-card">
-              <span className="action-icon"><ScanLine /></span>
-              <span className="action-label">Scan QR</span>
-              <span className="small muted">Record attendance</span>
-            </Link>
-          )}
-          <Link to="/settings" className="action-card">
-            <span className="action-icon"><Settings /></span>
-            <span className="action-label">Settings</span>
-            <span className="small muted">Password &amp; profile</span>
-          </Link>
-          {isAdminAccess ? (
-            <Link to="/admin" className="action-card action-admin">
-              <span className="action-icon"><ShieldCheck /></span>
-              <span className="action-label">Admin Panel</span>
-              <span className="small muted">Manage system</span>
-            </Link>
-          ) : canScan ? (
-            <Link to="/officer" className="action-card">
-              <span className="action-icon"><UserRoundCog /></span>
-              <span className="action-label">Officer Hub</span>
-              <span className="small muted">Events &amp; tools</span>
-            </Link>
-          ) : null}
-          <Link to="/announcements" className="action-card">
-            <span className="action-icon"><Megaphone /></span>
-            <span className="action-label">Announcements</span>
-            <span className="small muted">Push &amp; updates</span>
-          </Link>
-          {canScan && (
-            <>
-              <Link to="/analytics" className="action-card">
-                <span className="action-icon"><ChartNoAxesCombined /></span>
-                <span className="action-label">Analytics</span>
-                <span className="small muted">{roles.some(role => FINANCE_ROLES.includes(role)) ? 'Sanctions and collections' : 'Attendance trends'}</span>
-              </Link>
-              <Link to="/archive" className="action-card">
-                <span className="action-icon"><Archive /></span>
-                <span className="action-label">Archive</span>
-                <span className="small muted">Past events</span>
-              </Link>
-            </>
-          )}
-          {canCreate && (
-            <Link to="/events" className="action-card action-admin">
-              <span className="action-icon"><CalendarDays /></span>
-              <span className="action-label">Events</span>
-              <span className="small muted">Create &amp; manage</span>
-            </Link>
-          )}
-        </div>
-      </section>
-
-      <section className="events-section" aria-label="Upcoming events" id="upcomingSection">
-        <div className="section-header">
-          <h2>Upcoming events</h2>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {upcoming.length > 0 && (
-              <span className="badge badge-muted" id="upcomingCount">{upcoming.length} scheduled</span>
-            )}
-          </div>
-        </div>
-        {loading ? (
-          <div className="empty-state" role="status">Loading events…</div>
-        ) : failed.events ? (
-          <p className="empty-state">Upcoming events are unavailable.</p>
-        ) : upcoming.length ? (
-          <div className="events-list" id="eventsList">
-            {upcoming.map((event) => (
-              <div className="event-card" data-event-id={event.event_id} key={event.id}>
-                <div className="event-info">
-                  <h3 title={event.event_name}>{event.event_name}</h3>
-                  <p>
-                    <span>📅 {event.event_date}</span>
-                    <span style={{ opacity: 0.35 }}>•</span>
-                    <span>📍 {event.venue || 'TBA'}</span>
-                  </p>
-                  <div className="event-meta">
-                    <span className={`status-badge status-${(event.status ?? 'upcoming').toLowerCase()}`}>
-                      {event.status ?? 'upcoming'}
-                    </span>
-                    {event.has_am_session === 1 && <span className="session-pill am">🌅 AM</span>}
-                    {event.has_pm_session === 1 && <span className="session-pill pm">🌇 PM</span>}
-                  </div>
-                </div>
-                <div className="event-actions">
-                  <Link to={`/my-qr?event_id=${event.event_id}`} className="btn btn-sm btn-primary">
-                    🎫 Get QR
-                  </Link>
-                  <Link to={`/events/${event.event_id}`} className="btn btn-sm btn-ghost">Details</Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <div className="empty-state-icon"><CalendarDays /></div>
-            <p>
-              <strong>No upcoming events</strong>
-              <br />
-              Check back later or ask your officer to create one.
-            </p>
-            {canScan ? (
-              <Link to="/officer" className="btn btn-sm btn-ghost">Go to Officer Hub</Link>
-            ) : (
-              <Link to="/my-qr" className="btn btn-sm btn-ghost">Generate QR</Link>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="events-section" aria-label="Recent attendance">
-        <div className="section-header">
-          <h2>Recent attendance</h2>
-          <span className="small muted">Latest scans for your ID</span>
-        </div>
-        {loading ? <p role="status">Loading attendance…</p> : failed.recent ? (
-          <p className="empty-state">Attendance history is unavailable.</p>
-        ) : recent.length ? (
-          <div className="table-responsive" style={{ border: 'none', boxShadow: 'none', padding: 0 }}>
-            <table className="admin-table" style={{ minWidth: 520 }}>
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Session</th>
-                  <th>Time</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((record) => (
-                  <tr key={record.id}>
-                    <td>
-                      <strong style={{ color: 'var(--maroon-900)', fontSize: 16 }}>{record.event_id}</strong>
-                      <br />
-                      <span className="small muted">{record.student_name ?? ''}</span>
-                    </td>
-                    <td><span className="session-pill">{record.session_type}</span></td>
-                    <td className="small muted">{manilaTimestamp(record.scan_time)}</td>
-                    <td>
-                      <span className={`status-badge status-${(record.status ?? '').toLowerCase()}`}>
-                        {record.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty-state">
-            <div className="empty-state-icon"><History /></div>
-            <p>
-              <strong>No attendance yet</strong>
-              <br />
-              Your scan history will appear here after your first event.
-            </p>
-            <Link to="/my-qr" className="btn btn-sm btn-primary">Generate your QR</Link>
-          </div>
-        )}
-      </section>
-
-      {popupOpen && upcoming.length > 0 && (
-        <Modal id="eventsPopup" titleId="popupTitle" dismiss={closePopup}>
-          <div className="modal-content modal-large">
-            <div className="modal-head">
-              <h2 id="popupTitle">📣 New Events — Generate Your QR</h2>
-              <button className="close" type="button" aria-label="Close" onClick={closePopup}>×</button>
-            </div>
-            <div className="modal-body">
-              <p className="small muted" style={{ marginBottom: 12 }}>
-                Tap <strong>Get QR</strong> for the event you will attend. Each QR is unique per event
-                &amp; student and works offline.
-              </p>
-              <div style={{ display: 'grid', gap: 10 }}>
-                {upcoming.map((event) => (
-                  <div className="event-card" style={{ margin: 0 }} data-event-id={event.event_id} key={event.id}>
-                    <div className="event-info">
-                      <h3>{event.event_name}</h3>
-                      <p>📅 {event.event_date} • 📍 {event.venue || 'TBA'}</p>
-                      <p className="small muted" style={{ marginTop: 4 }}>
-                        {event.description || 'No description'}
-                      </p>
-                      <div className="event-meta">
-                        {event.has_am_session === 1 && (
-                          <span className="session-pill am">
-                            🌅 AM {event.am_timein_start}-{event.am_timein_cutoff}
-                          </span>
-                        )}
-                        {event.has_pm_session === 1 && (
-                          <span className="session-pill pm">
-                            🌇 PM {event.pm_timein_start}-{event.pm_timein_cutoff}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="event-actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        onClick={() => {
-                          closePopup()
-                          navigate(`/my-qr?event_id=${event.event_id}`)
-                        }}
-                      >
-                        🎫 Generate QR
-                      </button>
-                      <span className="small muted" style={{ textAlign: 'center' }}>{event.event_id}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ marginTop: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <label className="check-label small muted">
-                  <input
-                    type="checkbox"
-                    checked={dontShowAgain}
-                    onChange={(event) => {
-                      setDontShowAgain(event.target.checked)
-                      savePopupChoice(event.target.checked)
-                    }}
-                  />{' '}
-                  Don't show again today
-                </label>
-                <div style={{ flex: 1 }} />
-                <button className="btn btn-ghost" type="button" onClick={closePopup}>Close</button>
-              </div>
-            </div>
-          </div>
-        </Modal>
-      )}
+  const showPosts = filter !== 'Events'
+  const showEvents = filter !== 'Announcements'
+  const urgent = posts?.filter(post => post.priority === 'urgent') ?? []
+  const recent = posts?.filter(post => post.priority !== 'urgent') ?? []
+  const retry = <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+  return <div className="campus-home">
+    <div className="home-row">
+      <h1>Campus feed</h1>
+      {canScan && <Link className="btn" to="/scan"><ScanLine />Scan attendance</Link>}
     </div>
-  )
+    <div className="home-filters" role="group" aria-label="Filter campus feed">
+      {filters.map(name => <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}
+    </div>
+    {showPosts && posts === undefined && <p role="status">Loading announcements…</p>}
+    {showPosts && posts === null && <p role="alert">Couldn’t load announcements. {retry}</p>}
+    {showPosts && posts?.length === 0 && <p className="home-meta">No announcements yet.</p>}
+    {showPosts && urgent.map(postCard)}
+    {showPosts && !urgent.length && recent.slice(0, 1).map(postCard)}
+    {showEvents && <section className="home-paper" aria-label="Upcoming events">
+      <div className="home-row"><h2>Up next</h2><Link to="/events">All events</Link></div>
+      {events === undefined ? <p role="status">Loading events…</p> : events === null ?
+        <p role="alert">Couldn’t load events. {retry}</p> : events.length === 0 ?
+        <p>No upcoming events scheduled.</p> : events.slice(0, filter === 'All' ? 1 : 8).map(event => (
+          <article key={event.id} className="home-event">
+            <h3>{event.event_name}</h3>
+            <div className="home-row home-meta"><CalendarDays />{event.event_date} · {event.venue || 'Venue to be confirmed'}</div>
+            {event.has_am_session === 1 && <p>AM check-in: {event.am_timein_start || 'TBA'} – {event.am_timein_cutoff || 'TBA'}</p>}
+            {event.has_pm_session === 1 && <p>PM check-in: {event.pm_timein_start || 'TBA'} – {event.pm_timein_cutoff || 'TBA'}</p>}
+            <div className="home-row">
+              <Link className="btn btn-primary" to={`/my-qr?event_id=${encodeURIComponent(event.event_id)}`}><QrCode />My ID</Link>
+              <Link to={`/events/${encodeURIComponent(event.event_id)}`}>Event details</Link>
+            </div>
+          </article>
+        ))}
+    </section>}
+    {showEvents && notes.length > 0 && <aside className="home-paper">
+      <h2>Your event reminders</h2>
+      {notes.map(note => <p key={note.id}><strong>{note.title}</strong> {note.message}</p>)}
+      <button className="btn" disabled={saving} onClick={() => void markRead()}>Mark these reminders as read</button>
+    </aside>}
+    {showEvents && noteError && <p role="alert">Couldn’t update your reminders. {retry}</p>}
+    {showPosts && recent.slice(urgent.length ? 0 : 1).map(postCard)}
+    {showPosts && <Link to="/announcements">All announcements</Link>}
+    <Attendance profile={profile} total={events ? total : null} />
+  </div>
+}
+
+function Attendance({ profile, total }: { profile: UserProfile; total: number | null }) {
+  const [open, setOpen] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [records, setRecords] = useState<Scan[] | null>()
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const { org_id, student_id } = profile
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setRecords(undefined)
+    void Promise.all([
+      supabase.from('attendance_summary').select('overall_status').eq('org_id', org_id).eq('student_id', student_id),
+      supabase.from('attendance').select('id,event_id,session_type,scan_time,status').eq('org_id', org_id)
+        .eq('student_id', student_id).order('scan_time', { ascending: false }).limit(10),
+    ]).then(([summary, scans]) => {
+      if (!active) return
+      if (summary.error || scans.error) return setRecords(null)
+      const statuses: Record<string, number> = {}
+      for (const row of summary.data ?? []) {
+        const status = String(row.overall_status).toLowerCase()
+        statuses[status] = (statuses[status] ?? 0) + 1
+      }
+      setCounts(statuses)
+      setRecords(scans.data ?? [])
+    })
+    return () => { active = false }
+  }, [open, attempt, org_id, student_id])
+  return <details className="home-paper" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary><History /> My attendance</summary>
+    {records === undefined ? <p role="status">Loading attendance…</p> : records === null ?
+      <p role="alert">Couldn’t load your attendance. <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p> : <>
+        <p>Total events: {total ?? '—'}</p>
+        <div className="home-row">{['Present', 'Late', 'Incomplete', 'Absent'].map(label =>
+          <span key={label}>{label}: <b>{counts[label.toLowerCase()] ?? 0}</b></span>)}</div>
+        <h2>Recent scans</h2>
+        {!records.length && <p>Your scans will appear here after your first event.</p>}
+        {records.map(record => <div className="home-event" key={record.id}>
+          <strong>{record.event_id} · {SESSION_LABELS[record.session_type] ?? record.session_type}</strong>
+          <p>{manilaTimestamp(record.scan_time)} · {record.status}</p>
+        </div>)}
+      </>}
+  </details>
 }
