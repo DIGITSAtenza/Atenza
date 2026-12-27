@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a problem in Atenza (use synthetic data only)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include real student data, secrets, QR payloads, or payment evidence. For security/privacy issues, use SECURITY.md instead.
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: frontend, backend, attendance, finance, database, docs, etc.
+      placeholder: attendance
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see? What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (synthetic)
+      description: Include branch/commit, role, and safe test data.
+      placeholder: |
+        1. On staging...
+        2. As test officer...
+        3. Scan synthetic QR...
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Checks/evidence
+      description: Tests run, screenshots (synthetic), logs without secrets.
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - local
+        - staging
+        - production (report only, do not test fixes there)
+    validations:
+      required: true
