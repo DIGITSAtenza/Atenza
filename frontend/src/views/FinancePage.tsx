@@ -98,6 +98,8 @@ function Finance({org}: {org:number}) {
   return <div className="dashboard-container">
     <section className="dashboard-header">
       <div><h1>Finance</h1><p>Membership fees and event contributions</p></div>
+      <Link className="btn btn-primary" to="/finance/desk">Payments and clearance</Link>
+      <Link className="btn btn-ghost" to="/finance/test">Try sample data</Link>
       <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => window.location.reload()}>Refresh</button>
     </section>
     <div role="status">{busy ? 'Updating finance…' : message}</div>
@@ -116,7 +118,7 @@ function Finance({org}: {org:number}) {
         {period.enrolled && period.regular && !period.opened && <p>Upcoming: ₱50 membership fee at clearance.</p>}
         {mine.filter(c => c.kind === 'voluntary').map(c => <p key={c.id}>{c.title} · {money(c.cents)} suggested · Voluntary, excluded from charges</p>)}
         {data.periods.length > 1 && <p>Required across all semesters: <strong>{money(total(data.mine))}</strong></p>}
-        <p className="small muted">Charges only. Payments are not yet recorded here. <Link to="/sanctions">View sanctions separately</Link>.</p>
+        <p className="small muted">Original assessments. <Link to="/finance/desk">See payments, sanctions and remaining balance</Link>.</p>
       </section>
       {data.finance && period.regular && <section className="admin-section">
         <h2>Semester clearance</h2>

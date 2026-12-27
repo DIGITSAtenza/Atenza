@@ -273,6 +273,10 @@ export default function DashboardPage() {
           <h2 className="section-title">Quick actions</h2>
         </div>
         <div className="action-grid">
+          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance/desk" className="action-card">
+            <span className="action-label">My payments</span>
+            <span className="small muted">Balance, receipts and clearance</span>
+          </Link>}
           <Link to="/my-qr" className="action-card">
             <span className="action-icon"><QrCode /></span>
             <span className="action-label">Generate QR</span>

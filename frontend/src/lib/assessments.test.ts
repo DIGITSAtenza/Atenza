@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { expect, test } from 'vitest'
 import foundation from '../../supabase/migrations/026_finance_foundations.sql?raw'
 import assessments from '../../supabase/migrations/027_finance_assessments.sql?raw'
+import journal from '../../supabase/migrations/028_finance_ledger.sql?raw'
 
 test('finance approval, late scans, voluntary and semester assessments', async () => {
   const db = new PGlite()
@@ -67,5 +68,24 @@ test('finance approval, late scans, voluntary and semester assessments', async (
     expect(await rpc('summary')).not.toHaveProperty('mine',expect.arrayContaining([expect.objectContaining({title:'required'})]))
     await db.exec(`reset role; update memberships set status='suspended' where user_id=2; set role authenticated; set test.actor='finance'`)
     await expect(rpc('summary')).rejects.toThrow(/membership/)
+    await db.exec(`reset role; create role service_role bypassrls;
+      alter table users add column first_name text, add column last_name text, add column section text, add column year_level text;
+      update users set auth_user_id='00000000-0000-0000-0000-000000000003' where id=3;
+      create table sanctions(sanction_id text,student_id text,event_id text,org_id int,amount numeric,status text,reason text);
+      create table notifications(user_id int,org_id int,type text,title text,message text,link text);
+      insert into sanctions values('old','9999001','participants',1,50,'paid','Absence');
+      grant select on all tables in schema public to service_role;`)
+    await db.exec(journal)
+    await db.exec(journal)
+    const save=async (revision:string|null,entries:string|null)=> (await db.query<{book:{revision:string;log:object[];debts:{legacy:boolean}[]}}>(
+      `select finance_journal('00000000-0000-0000-0000-000000000003',1,'00000000-0000-0000-0000-000000000004',$1,$2) book`,[revision,entries])).rows[0].book
+    await db.exec('set role authenticated')
+    await expect(save(null,null)).rejects.toThrow(/permission denied/)
+    await db.exec('set role service_role')
+    const book=await save(null,null)
+    expect(book.debts.some(d=>d.legacy)).toBe(true)
+    await expect(save('old','[{}]')).rejects.toThrow(/Ledger changed/)
+    expect((await save(book.revision,'[{}]')).log).toHaveLength(1)
+    expect((await save(book.revision,'[{}]')).log).toHaveLength(1)
   } finally { await db.close() }
 }, 30_000)
