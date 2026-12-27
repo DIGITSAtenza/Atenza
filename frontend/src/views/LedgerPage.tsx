@@ -437,7 +437,7 @@ function Desk({ v, send, fail }: Props) {
                 </p>
                 {(reports || own || v.desk) && (
                   <strong>
-                    {eligible?.eligible ? 'Financially cleared' : 'Not cleared'} ·{' '}
+                    {eligible?.attendanceHold ? 'Pending attendance review' : eligible?.eligible ? 'Financially cleared' : 'Not cleared'} ·{' '}
                     {eligible?.released ? 'Paper released' : 'Paper not released'}
                   </strong>
                 )}

@@ -33,6 +33,7 @@ export function StationMonitor({ org, event, names, manage }: Scope & { names: s
   }
   return <details className="home-paper">
     <summary>Attendance stations · {stations.length}</summary>
+    {manage && <p>Locking pauses this operator’s scans for this event on all devices. Saved scans can sync after unlock.</p>}
     {stale && <p role="alert">Refresh failed. Showing last known station reports.</p>}
     {stations.map(s => <article key={s.id} className="home-event">
       <h3>{s.label} · {s.operator}</h3>
