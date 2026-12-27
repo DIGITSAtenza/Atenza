@@ -4,7 +4,7 @@ The signed-in task screens share `frontend/src/styles/campus-tasks.css`. My ID u
 
 Events opens on Today (Philippine time) when a matching activity exists, otherwise Upcoming. Past and All include historical records. The status filter works within the selected date range. Open an event for check-in and check-out times, or choose My ID for its QR code. My attendance shows personal totals and recent scans. Authorized officers can export summaries. Event managers can create events and change status from Manage event.
 
-Home uses the latest ten organization announcements, showing urgent items first, plus the next event and personal reminders. Use Events to see more check-in times, My ID to open the selected event QR, and My attendance for totals and recent scans. This replaces the automatic event popup. Saved posts, expiring pins and scheduled publishing remain preview concepts.
+Signed-in Home (`/`) uses the preview’s three columns, real organization updates, upcoming dates and personal reminders. Urgent announcements come first, then the nearest current or upcoming event with a generated poster. Search matches event and announcement titles. Likes and bookmarks are device-local per account and organization; only currently visible records appear in Saved. No demo role switcher, sample names or invented counts are shown. Use My attendance for totals and recent scans.
 
 Authenticated navigation: students open their ID directly from QR. Scanners choose My ID or Scan attendance. Menu opens the shortcuts drawer at every width. Authorized event creators can open the event form there. When Finance is off, the fourth tab is labeled Sanctions. When Finance is on, Sanctions stays separate in Menu. Search is deferred until it can return real results.
 

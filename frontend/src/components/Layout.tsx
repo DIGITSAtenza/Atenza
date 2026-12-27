@@ -13,12 +13,13 @@ import {
 } from '../lib/types'
 
 import {
-  Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
+  Archive, Bell, Bookmark, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight, IdCard, Search,
   ClipboardCheck, Download, House, LogOut, Megaphone, Menu,
   Plus, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog,
   Volume2, VolumeOff, Wallet, X,
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
+import { FeedContext, CampusSearch } from './FeedTools'
 import Modal from './Modal'
 import { listPendingScans } from '../lib/offline'
 import { useScanSync } from '../context/ScanSync'
@@ -53,6 +54,19 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [rightRail, setRightRail] = useState<HTMLElement | null>(null)
+  const [searching, setSearching] = useState(false)
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (document.querySelector('dialog[open]') || (e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable]')) { return }
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || e.key === '/') {
+        e.preventDefault()
+        setSearching(true)
+      }
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [])
   const { replay, syncing, canSend } = useScanSync()
   const [logoutCount, setLogoutCount] = useState<number | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
@@ -319,6 +333,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const financeTo = financeEnabled ? '/finance' : '/sanctions'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
   const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
+  const orgName = currentOrgName || (profile?.org_id === 1 ? 'DIGITS' : 'Campus')
+  const digits = profile?.org_id === 1 || orgName.toLowerCase() === 'digits'
   const initials = `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`
   const avatar = (
     <span className="campus-avatar">
@@ -357,17 +373,25 @@ export default function Layout({ children }: { children: ReactNode }) {
         {avatar}
         <span>
           <b>{fullName(profile)}</b>
-          <small>{roles.join(', ') || accessLabel.toLowerCase()}</small>
+          <small>{roles.join(', ') || profile?.section || accessLabel.toLowerCase()}</small>
         </span>
         <ChevronRight size={18} />
       </Link>
       <div className="campus-rule" />
-      <h2>Personal</h2>
-      {canCreateEvents(profile, roles) && <Link to="/events" state={{ createEvent: true }} className="campus-navlink"><Plus />Create event</Link>}
-      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My ID</NavLink>
+      <h2>My shortcuts</h2>
+      <NavLink to="/my-qr" className="campus-navlink"><IdCard />My ID</NavLink>
+      <Link to="/?view=attendance" className="campus-navlink"><ClipboardCheck />My attendance</Link>
+      {financeEnabled && <NavLink to="/finance" className="campus-navlink"><Wallet />My payments</NavLink>}
+      <Link to="/?view=Saved" className="campus-navlink"><Bookmark />Saved</Link>
+      <div className="campus-rule" />
+      <h2>My organization</h2>
+      <div className="campus-org-row">
+        <img className="campus-org" src={digits ? '/img/digits-nav-logo.svg' : '/atenza.svg'} alt="" />
+        <span><b>{orgName}</b><small>{digits ? 'Leyte Normal University' : today}</small></span>
+      </div>
       <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
-      {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
-      <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
+      <NavLink to="/events" className="campus-navlink"><CalendarDays />Event calendar</NavLink>
+      {canCreateEvents(profile, roles) && <Link to="/events" state={{ createEvent: true }} className="campus-navlink"><Plus />Create event</Link>}
       {canScan && (
         <>
           <div className="campus-rule" />
@@ -389,14 +413,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           </details>
         </>
       )}
-      <div className="campus-rule" />
-      <div className="campus-org-row">
-        <img className="campus-org" src="/img/digits-nav-logo.svg" alt="" />
-        <span>
-          <b>{currentOrgName || 'DIGITS'}</b>
-          <small>{today}</small>
-        </span>
-      </div>
+      <div className="campus-menu-extras">
+      {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
+      <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
+      <ThemeToggle />
       {orgs.length > 1 && (
         <label className="campus-org-switch">
           <span>Switch organization</span>
@@ -422,6 +442,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <button type="button" className="campus-navlink" onClick={() => void logout()}>
         <LogOut /> Sign out
       </button>
+      </div>
     </>
   )
 
@@ -446,6 +467,9 @@ export default function Layout({ children }: { children: ReactNode }) {
               <img src="/atenza.svg" alt="" />
               <span className="campus-wordmark">Atenza</span>
             </Link>
+            <button type="button" className="feed-search" aria-label="Search Atenza" aria-haspopup="dialog" onClick={() => setSearching(true)}>
+              <Search /><span>Search Atenza</span>
+            </button>
           </div>
 
           <nav className="campus-nav" aria-label="Main">
@@ -478,9 +502,6 @@ export default function Layout({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="campus-tools">
-            <span className="campus-round" style={{ padding: 0, borderRadius: '50%' }}>
-              <ThemeToggle />
-            </span>
             <Link
               to="/notifications"
               className="campus-round"
@@ -512,6 +533,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <strong>{fullName(profile)}</strong>
                 <small className="muted" style={{ display: 'block', margin: '2px 0 10px' }}>{roles.join(', ') || accessLabel.toLowerCase()}</small>
                 <Link to="/settings" className="campus-navlink"><Settings />Settings</Link>
+                <ThemeToggle />
                 <button type="button" className="campus-navlink" onClick={() => void logout()}><LogOut />Sign out</button>
               </div>
             )}
@@ -522,8 +544,9 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="campus-workspace" data-wide={/^\/(admin|super-admin|analytics|archive|offline|officer|finance|bulk-import)(\/|$)/.test(pathname)}>
         <aside className="campus-left" aria-label="Shortcuts">{rail}</aside>
         <main id="main" tabIndex={-1} className="campus-main">
-          {children}
+          <FeedContext.Provider value={{ orgName, digits, rightRail }}>{children}</FeedContext.Provider>
         </main>
+        {pathname === '/' ? <aside className="campus-right feed-rail" ref={setRightRail} aria-label="Campus updates" /> :
         <aside className="campus-right" aria-label="Organization updates">
           <div className="campus-panel">
             <h2>Organization updates</h2>
@@ -540,8 +563,9 @@ export default function Layout({ children }: { children: ReactNode }) {
               <span><b>Notifications</b><small>{unread > 0 ? `${unread} unread` : 'View your inbox'}</small></span>
             </Link>
           </div>
-        </aside>
+        </aside>}
       </div>
+      {searching && profile && <CampusSearch profile={profile} close={() => setSearching(false)} />}
 
       <footer className="campus-shell-footer">© 2026 {currentOrgName || 'Atenza'} · QR Attendance System</footer>
 
