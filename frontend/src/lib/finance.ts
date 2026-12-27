@@ -1,9 +1,13 @@
 /** Nonnegative PHP amounts; reject fractions of a centavo rather than rounding. */
 export function centavos(pesos: string): number {
-  if (!/^\d+(?:\.\d{1,2})?$/.test(pesos)) { throw new Error('Invalid peso amount') }
+  if (!/^\d+(?:\.\d{1,2})?$/.test(pesos)) {
+    throw new Error('Invalid peso amount')
+  }
   const [whole, fraction = ''] = pesos.split('.')
   const amount = Number(whole + fraction.padEnd(2, '0'))
-  if (!Number.isSafeInteger(amount)) { throw new RangeError('Amount exceeds safe range') }
+  if (!Number.isSafeInteger(amount)) {
+    throw new RangeError('Amount exceeds safe range')
+  }
   return amount
 }
 

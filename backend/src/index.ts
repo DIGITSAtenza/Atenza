@@ -155,24 +155,41 @@ export function createApp() {
     const input = asRecord(await readJsonBody(c))
     if (!input || !Number.isSafeInteger(input.org)) { throw new HTTPException(400, {message:'Organization required'}) }
     const request = str(input.request)
-    const journal = (entries:Book['log'] | null) => serviceRest<Book & {actor:string}>(c.env, '/rest/v1/rpc/finance_journal', {
-      method:'POST', body:JSON.stringify({p_auth:c.get('authUser').id,p_org:input.org,p_request:request || null,p_version:str(input.revision),p_entries:entries}),
+    const journal = (entries: Book['log'] | null) => serviceRest<Book & { actor: string }>(c.env, '/rest/v1/rpc/finance_journal', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_auth: c.get('authUser').id,
+        p_org: input.org,
+        p_request: request || null,
+        p_version: str(input.revision),
+        p_entries: entries,
+      }),
     })
     const book = await journal(null)
-    if (!input.commands) { return c.json(project(book,book.actor)) }
-    if (!Array.isArray(input.commands) || !input.commands.length || input.commands.length>200 || !request) { throw new HTTPException(400,{message:'Invalid batch'}) }
-    if (book.log.some(e=>e.id===`${request}:1` && e.actor===book.actor)) { return c.json(project(book,book.actor)) }
-    if (book.revision!==input.revision) { return c.json({error:'Records changed. Refresh before submitting.'},409) }
+    const { actor } = book
+    const { commands } = input
+    if (!commands) { return c.json(project(book, actor)) }
+    if (!Array.isArray(commands) || !commands.length || commands.length > MAX_BATCH_SIZE || !request) {
+      throw new HTTPException(400, { message: 'Invalid batch' })
+    }
+    if (book.log.some(e => e.id === `${request}:1` && e.actor === actor)) {
+      return c.json(project(book, actor))
+    }
+    if (book.revision !== input.revision) {
+      return c.json({ error: 'Records changed. Refresh before submitting.' }, 409)
+    }
     const start = book.log.length
     try {
-      for (const raw of input.commands) {
+      for (const [index, raw] of commands.entries()) {
         const command = asRecord(raw)
         if (!command) { throw new Error('Invalid command') }
-        post(book,book.actor,{...command,action:str(command.action)},`${request}:${book.log.length-start+1}`,new Date().toISOString())
+        post(book, actor, { ...command, action: str(command.action) }, `${request}:${index + 1}`, new Date().toISOString())
       }
-    } catch (error) { return c.json({error:error instanceof Error?error.message:'Invalid transaction'},400) }
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : 'Invalid transaction' }, 400)
+    }
     const saved = await journal(book.log.slice(start))
-    return c.json(project(saved,saved.actor))
+    return c.json(project(saved, saved.actor))
   })
 
   app.post('/api/scan-qr', requireUser, async (c) => {

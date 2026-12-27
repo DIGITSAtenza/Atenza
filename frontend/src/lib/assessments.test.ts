@@ -30,43 +30,64 @@ test('finance approval, late scans, voluntary and semester assessments', async (
       insert into atenza_finance.enrollments select 1,id,2,'2020-09-01',ends from atenza_finance.periods where term='first';
       insert into atenza_finance.enrollments select 1,id,3,starts,ends from atenza_finance.periods where term='first';
       set role authenticated; set test.actor='admin';`)
-    const rpc = async (action: string, data = {}, org=1) => (await db.query<{result: {periods: {id:string}[]; campaigns:{id:string;title:string}[]}}>(
-      'select finance_assessments($1,$2,$3) as result', [org,action,JSON.stringify(data)],
-    )).rows[0].result
-    const [summer,regular] = (await rpc('summary')).periods
+    const rpc = async (action: string, data = {}, org = 1) =>
+      (
+        await db.query<{ result: { periods: { id: string }[]; campaigns: { id: string; title: string }[] } }>(
+          'select finance_assessments($1,$2,$3) as result',
+          [org, action, JSON.stringify(data)],
+        )
+      ).rows[0].result
+    const [summer, regular] = (await rpc('summary')).periods
     const period = regular.id
-    await expect(rpc('open',{period})).rejects.toThrow(/Finance officer/)
-    await expect(rpc('summary',{},2)).rejects.toThrow(/membership/)
-    const proposal = {period,kind:'required',audience:'everyone',cents:1025,deadline:'2099-01-01'}
-    await expect(rpc('propose',{...proposal,event:'other'})).rejects.toThrow(/Choose an event/)
-    await rpc('propose',{...proposal,event:'required'})
-    await expect(rpc('propose',{...proposal,event:'required'})).rejects.toThrow(/duplicate/)
-    await rpc('propose',{...proposal,event:'voluntary',kind:'voluntary'})
-    await rpc('propose',{...proposal,event:'participants',audience:'participants'})
+    await expect(rpc('open', { period })).rejects.toThrow(/Finance officer/)
+    await expect(rpc('summary', {}, 2)).rejects.toThrow(/membership/)
+    const proposal = { period, kind: 'required', audience: 'everyone', cents: 1025, deadline: '2099-01-01' }
+    await expect(rpc('propose', { ...proposal, event: 'other' })).rejects.toThrow(/Choose an event/)
+    await rpc('propose', { ...proposal, event: 'required' })
+    await expect(rpc('propose', { ...proposal, event: 'required' })).rejects.toThrow(/duplicate/)
+    await rpc('propose', { ...proposal, event: 'voluntary', kind: 'voluntary' })
+    await rpc('propose', { ...proposal, event: 'participants', audience: 'participants' })
     await db.exec(`set test.actor='student'`)
-    expect(await rpc('summary')).toMatchObject({mine:[],campaigns:[],events:[]})
-    await expect(rpc('approve',{period})).rejects.toThrow(/Finance officer/)
+    expect(await rpc('summary')).toMatchObject({ mine: [], campaigns: [], events: [] })
+    await expect(rpc('approve', { period })).rejects.toThrow(/Finance officer/)
     await db.exec(`set test.actor='finance'`)
-    await expect(rpc('open',{period:summer.id})).rejects.toThrow(/regular/)
-    expect(await rpc('open',{period})).toEqual({issued:2})
-    await expect(rpc('open',{period})).rejects.toThrow(/duplicate/)
+    await expect(rpc('open', { period: summer.id })).rejects.toThrow(/regular/)
+    expect(await rpc('open', { period })).toEqual({ issued: 2 })
+    await expect(rpc('open', { period })).rejects.toThrow(/duplicate/)
     for (const c of (await rpc('summary')).campaigns) {
-      if (c.title==='Membership fee') { continue }
-      const key = {campaign:c.id,period}
-      expect(await rpc('approve',key)).toEqual({issued:c.title==='required'?1:0})
-      await expect(rpc('approve',key)).rejects.toThrow(/changed/)
-      if (c.title==='participants') {
-        await db.exec(`reset role; insert into attendance values('participants',1,'9999001','2020-08-20','Late'); set role authenticated`)
-        expect(await rpc('sync',key)).toEqual({issued:1})
+      if (c.title === 'Membership fee') {
+        continue
       }
-      expect(await rpc('sync',key)).toEqual({issued:0})
+      const key = { campaign: c.id, period }
+      expect(await rpc('approve', key)).toEqual({ issued: c.title === 'required' ? 1 : 0 })
+      await expect(rpc('approve', key)).rejects.toThrow(/changed/)
+      if (c.title === 'participants') {
+        await db.exec(
+          `reset role; insert into attendance values('participants',1,'9999001','2020-08-20','Late'); set role authenticated`,
+        )
+        expect(await rpc('sync', key)).toEqual({ issued: 1 })
+      }
+      expect(await rpc('sync', key)).toEqual({ issued: 0 })
     }
-    expect(await rpc('summary')).toMatchObject({mine:[{kind:'membership',cents:5000}]})
+    expect(await rpc('summary')).toMatchObject({ mine: [{ kind: 'membership', cents: 5000 }] })
     await db.exec(`set test.actor='student'`)
-    expect(await rpc('summary')).toHaveProperty('mine',expect.arrayContaining([expect.objectContaining({kind:'voluntary'}),expect.objectContaining({kind:'required',cents:1025})]))
-    await db.exec(`reset role; update events set status='cancelled' where event_id='required'; set role authenticated`)
-    expect(await rpc('summary')).not.toHaveProperty('mine',expect.arrayContaining([expect.objectContaining({title:'required'})]))
-    await db.exec(`reset role; update memberships set status='suspended' where user_id=2; set role authenticated; set test.actor='finance'`)
+    expect(await rpc('summary')).toHaveProperty(
+      'mine',
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'voluntary' }),
+        expect.objectContaining({ kind: 'required', cents: 1025 }),
+      ]),
+    )
+    await db.exec(
+      `reset role; update events set status='cancelled' where event_id='required'; set role authenticated`,
+    )
+    expect(await rpc('summary')).not.toHaveProperty(
+      'mine',
+      expect.arrayContaining([expect.objectContaining({ title: 'required' })]),
+    )
+    await db.exec(
+      `reset role; update memberships set status='suspended' where user_id=2; set role authenticated; set test.actor='finance'`,
+    )
     await expect(rpc('summary')).rejects.toThrow(/membership/)
     await db.exec(`reset role; create role service_role bypassrls;
       alter table users add column first_name text, add column last_name text, add column section text, add column year_level text;
@@ -77,15 +98,22 @@ test('finance approval, late scans, voluntary and semester assessments', async (
       grant select on all tables in schema public to service_role;`)
     await db.exec(journal)
     await db.exec(journal)
-    const save=async (revision:string|null,entries:string|null)=> (await db.query<{book:{revision:string;log:object[];debts:{legacy:boolean}[]}}>(
-      `select finance_journal('00000000-0000-0000-0000-000000000003',1,'00000000-0000-0000-0000-000000000004',$1,$2) book`,[revision,entries])).rows[0].book
+    const save = async (revision: string | null, entries: string | null) =>
+      (
+        await db.query<{ book: { revision: string; log: object[]; debts: { legacy: boolean }[] } }>(
+          `select finance_journal('00000000-0000-0000-0000-000000000003',1,'00000000-0000-0000-0000-000000000004',$1,$2) book`,
+          [revision, entries],
+        )
+      ).rows[0].book
     await db.exec('set role authenticated')
-    await expect(save(null,null)).rejects.toThrow(/permission denied/)
+    await expect(save(null, null)).rejects.toThrow(/permission denied/)
     await db.exec('set role service_role')
-    const book=await save(null,null)
-    expect(book.debts.some(d=>d.legacy)).toBe(true)
-    await expect(save('old','[{}]')).rejects.toThrow(/Ledger changed/)
-    expect((await save(book.revision,'[{}]')).log).toHaveLength(1)
-    expect((await save(book.revision,'[{}]')).log).toHaveLength(1)
-  } finally { await db.close() }
+    const book = await save(null, null)
+    expect(book.debts.some((d) => d.legacy)).toBe(true)
+    await expect(save('old', '[{}]')).rejects.toThrow(/Ledger changed/)
+    expect((await save(book.revision, '[{}]')).log).toHaveLength(1)
+    expect((await save(book.revision, '[{}]')).log).toHaveLength(1)
+  } finally {
+    await db.close()
+  }
 }, 30_000)

@@ -26,27 +26,39 @@ test('semester migration enforces live authority and organization boundaries', a
       insert into officer_roles values(1,1,'Auditor',1);`)
     await db.exec(migration)
     await db.exec(migration)
-    const call = async (action: string, data = {}, org = 1) => (await db.query<{result: unknown}>(
-      'select finance_semesters($1,$2,$3) as result', [org,action,JSON.stringify(data)],
-    )).rows[0].result
+    const call = async (action: string, data = {}, org = 1) =>
+      (
+        await db.query<{ result: unknown }>('select finance_semesters($1,$2,$3) as result', [
+          org,
+          action,
+          JSON.stringify(data),
+        ])
+      ).rows[0].result
     await db.exec('set role authenticated')
-    const dates = { starts:'2026-08-01', ends:'2026-12-22' }
-    const period = await call('create',{ ...dates,year_start:2026,term:'first' })
-    await expect(call('create',{ ...dates,year_start:2026,term:'second' })).rejects.toThrow(/overlap/)
-    await expect(call('list',{},2)).rejects.toThrow(/administrator/)
-    await expect(call('enroll',{ ...dates,period,student:3 })).rejects.toThrow(/not a member/)
-    const entry = { ...dates,period,student:2 }
-    await expect(call('enroll',{ ...entry,starts:'2026-07-31' })).rejects.toThrow(/within/)
-    await call('enroll',entry)
-    await call('enroll',{ ...entry,ends:'2026-10-01' })
-    expect(await call('roster',{period})).toEqual([{student:2,enrolled:dates.starts,last_day:'2026-10-01'}])
-    expect(await call('list')).toMatchObject([{enrolled:1}])
+    const dates = { starts: '2026-08-01', ends: '2026-12-22' }
+    const period = await call('create', { ...dates, year_start: 2026, term: 'first' })
+    await expect(call('create', { ...dates, year_start: 2026, term: 'second' })).rejects.toThrow(/overlap/)
+    await expect(call('list', {}, 2)).rejects.toThrow(/administrator/)
+    await expect(call('enroll', { ...dates, period, student: 3 })).rejects.toThrow(/not a member/)
+    const entry = { ...dates, period, student: 2 }
+    await expect(call('enroll', { ...entry, starts: '2026-07-31' })).rejects.toThrow(/within/)
+    await call('enroll', entry)
+    await call('enroll', { ...entry, ends: '2026-10-01' })
+    expect(await call('roster', { period })).toEqual([
+      { student: 2, enrolled: dates.starts, last_day: '2026-10-01' },
+    ])
+    expect(await call('list')).toMatchObject([{ enrolled: 1 }])
     await expect(db.exec('delete from atenza_finance.history')).rejects.toThrow(/permission denied/)
     await db.exec('reset role')
-    const guard = async () => (await db.query('select atenza_finance.can_confirm(1,1) as self, atenza_finance.can_confirm(1,2) as other')).rows[0]
-    expect(await guard()).toEqual({self:false,other:true})
+    const guard = async () =>
+      (
+        await db.query(
+          'select atenza_finance.can_confirm(1,1) as self, atenza_finance.can_confirm(1,2) as other',
+        )
+      ).rows[0]
+    expect(await guard()).toEqual({ self: false, other: true })
     await db.exec('update officer_roles set is_active=0; update memberships set is_admin=false')
-    expect(await guard()).toEqual({self:false,other:false})
+    expect(await guard()).toEqual({ self: false, other: false })
     await db.exec('set role authenticated')
     await expect(call('list')).rejects.toThrow(/administrator/)
   } finally {
