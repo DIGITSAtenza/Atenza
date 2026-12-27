@@ -45,7 +45,7 @@ npm.cmd run deploy     # wrangler deploy
 - Route guards: `RouteGuard` (login) + `AdminGuard` (`/admin`, gated by `canAccessAdminPanel`).
 
 ## Roles & Permissions (four access tiers)
-- Tier logic lives in two places that must stay in sync: `app.py` `access_level()` (~line 871) and `frontend/src/lib/types.ts` helpers. Prose spec: `BRANCH_CHANGES.md`.
+- Tier logic lives in two places that must stay in sync: `app.py` `access_level()` (~line 871) and `frontend/src/lib/types.ts` helpers. Historical prose/spec notes: `docs/legacy/BRANCH_CHANGES.md`.
   - **admin**: `is_admin` OR roles `President`/`Vice President`/`PIO`/`Deputy PIO` (`ADMIN_PANEL_ROLES`). Admin panel, event management, analytics, announcements.
   - **officer**: `Secretary`/`Deputy Secretary`/`Treasurer`/`Deputy Treasurer`/`Auditor`/`Deputy Auditor` (`DIGITS_OFFICER_ROLES`). Scan, analytics, officer dashboard; no event management or `/admin`.
   - **representative**: `Year Representative`/`Class Representative`. Scanner only (`isRepresentativeOnly`; `OfficerPage` redirects to `/scan`).
