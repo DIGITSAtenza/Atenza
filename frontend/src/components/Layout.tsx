@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import {
   canAccessAdminPanel,
+  canCreateEvents,
   canUseOfficerTools,
   fullName,
   isRepresentativeOnly,
@@ -12,11 +13,12 @@ import {
 
 import {
   Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
-  ClipboardCheck, Download, House, LayoutDashboard, LogOut, Megaphone, Menu,
-  Plus, QrCode, ScanLine, Search, Settings, ShieldCheck, UserRoundCog,
+  ClipboardCheck, Download, House, LogOut, Megaphone, Menu,
+  Plus, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog,
   Volume2, VolumeOff, Wallet, X,
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
+import Modal from './Modal'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -40,7 +42,7 @@ const badges = new WeakMap<object, { value: number; checked: number }>()
 const organizationLists = new WeakMap<object, { rows: OrgOption[]; expires: number }>()
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { profile, roles, signOut, refreshProfile } = useAuth()
+  const { profile, roles, scanner, session, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [unread, setUnread] = useState(0)
@@ -49,8 +51,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
   const [muted, setMuted] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
+    if (typeof window === 'undefined') return true
     return window.localStorage.getItem(BGM_KEY) !== 'false'
   })
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
@@ -58,6 +61,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const startedRef = useRef(false)
+  const accountTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const accountMenuRef = useRef<HTMLDivElement | null>(null)
 
   // Spread periodic requests out after a group signs in at the same time.
   useEffect(() => {
@@ -139,13 +144,23 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
   }, [profile])
 
+  function showToast(message: string, kind: 'error' | 'info' = 'info') {
+    const region = document.getElementById('drawer-status') ?? document.getElementById('toastRegion')
+    if (!region) return
+    const node = document.createElement('div')
+    node.className = `campus-toast campus-toast--${kind}`
+    node.textContent = message
+    region.replaceChildren(node)
+    window.setTimeout(() => node.remove(), 6000)
+  }
+
   async function switchOrg(orgId: number) {
     if (orgId === currentOrgId) return
     setSwitchingOrg(true)
     const { error } = await supabase.rpc('switch_org', { p_org_id: orgId })
     if (error) {
       setSwitchingOrg(false)
-      window.alert(error.message)
+      showToast('Could not switch organizations. Check your connection and try again.', 'error')
       return
     }
     setCurrentOrgId(orgId)
@@ -161,19 +176,32 @@ export default function Layout({ children }: { children: ReactNode }) {
   useEffect(() => {
     setDrawerOpen(false)
     setAccountOpen(false)
+    setQrChoiceOpen(false)
   }, [location.key])
 
   useEffect(() => {
-    if (!drawerOpen && !accountOpen) return
+    if (!accountOpen) return
+    accountMenuRef.current?.querySelector('a')?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setDrawerOpen(false)
         setAccountOpen(false)
+        accountTriggerRef.current?.focus()
       }
     }
+    const dismissOutside = (event: Event) => {
+      const target = event.target as Node
+      if (!accountMenuRef.current?.contains(target) &&
+        !accountTriggerRef.current?.contains(target)) setAccountOpen(false)
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [drawerOpen, accountOpen])
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
+    }
+  }, [accountOpen])
 
   // -- offline banner
   useEffect(() => {
@@ -208,7 +236,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('beforeinstallprompt', onPrompt)
   }, [])
 
-  // -- background music: start on first gesture unless the user muted it
+  // -- background music: muted by default, opt-in from the menu
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
@@ -257,13 +285,13 @@ export default function Layout({ children }: { children: ReactNode }) {
       setInstallEvent(null)
       return
     }
-    if (isIos) window.alert('In Safari, tap Share, then Add to Home Screen.')
+    if (isIos) showToast('In Safari, tap Share, then Add to Home Screen.')
   }
 
   async function logout() {
     const error = await signOut()
     if (error) {
-      window.alert(error)
+      showToast('Could not sign out right now. Check your connection and try again.', 'error')
       return
     }
     navigate('/login', { replace: true })
@@ -273,7 +301,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
   const superAdmin = isSuperAdmin(profile)
-  const repMode = (typeof window !== 'undefined' && localStorage.getItem('repMode')) || 'officer'
+  const canScan = !!scanner && scanner.auth_user_id === session?.user.id
+  const financeEnabled = import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true'
+  const financeLabel = financeEnabled ? 'Finance' : 'Sanctions'
+  const financeTo = financeEnabled ? '/finance' : '/sanctions'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
   const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
   const initials = `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`
@@ -286,43 +317,27 @@ export default function Layout({ children }: { children: ReactNode }) {
     weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
   })
 
-  const personalLinks = (
-    <>
-      <NavLink to="/" end className="campus-navlink"><LayoutDashboard />Dashboard</NavLink>
-      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My QR code</NavLink>
-      {isOfficer && <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan</NavLink>}
-      {isOfficer && <NavLink to="/offline#reviews" className="campus-navlink"><ClipboardCheck />Scan Reviews</NavLink>}
-      <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
-      <NavLink to="/notifications" className="campus-navlink"><Bell />Notifications</NavLink>
-      {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
-        <NavLink to="/finance" className="campus-navlink"><Wallet />Finance</NavLink>
-      )}
-      <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>
-      <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
-    </>
-  )
-  const managementLinks = (
-    <>
-      {isOfficer && <NavLink to="/officer" className="campus-navlink"><UserRoundCog />Officer hub</NavLink>}
-      {isOfficer && <NavLink to="/analytics" className="campus-navlink"><ChartNoAxesCombined />Analytics</NavLink>}
-      {isOfficer && <NavLink to="/archive" className="campus-navlink"><Archive />Archive</NavLink>}
-      {canAccessAdmin && <NavLink to="/admin" className="campus-navlink"><ShieldCheck />Admin</NavLink>}
-      {superAdmin && <NavLink to="/super-admin" className="campus-navlink"><Building2 />Super Admin</NavLink>}
-    </>
-  )
-  const tabs: Array<{ label: string; to: string; Icon: typeof House; qr?: boolean }> = [
-    { label: 'Home', to: '/', Icon: House },
-    { label: 'Events', to: '/events', Icon: CalendarDays },
-    { label: 'QR', to: representativeOnly || isOfficer ? '/scan' : '/my-qr', Icon: QrCode, qr: true },
-    { label: 'Finance', to: import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' ? '/finance' : '/sanctions', Icon: Wallet },
-    { label: 'Menu', to: '/settings', Icon: Menu },
+  // One destination registry owns every signed-in route, so exactly one tab is active.
+  const tabs: Array<{
+    label: string
+    to: string
+    Icon: typeof House
+    qr?: boolean
+    owns: string[]
+  }> = [
+    { label: 'Home', to: '/', Icon: House, owns: ['/', '/notifications', '/announcements'] },
+    { label: 'Events', to: '/events', Icon: CalendarDays, owns: ['/events', '/archive'] },
+    { label: 'QR', to: '/my-qr', Icon: QrCode, qr: true, owns: ['/my-qr', '/generate-qr', '/scan', '/offline'] },
+    { label: financeLabel, to: financeTo, Icon: Wallet, owns: [financeTo] },
+    {
+      label: 'Menu', to: '/settings', Icon: Menu,
+      owns: ['/settings', '/admin', '/super-admin', '/officer', '/analytics', '/dashboard-picker', '/bulk-import', '/link-profile', ...(financeEnabled ? ['/sanctions'] : [])],
+    },
   ]
-  const isTabActive = (tab: typeof tabs[number]) => {
-    if (tab.label === 'Home') return location.pathname === '/' || location.pathname === '/officer'
-    if (tab.label === 'QR') return ['/my-qr', '/generate-qr', '/scan', '/offline'].includes(location.pathname)
-    if (tab.label === 'Menu') return ['/settings', '/admin', '/super-admin', '/notifications'].includes(location.pathname)
-    return location.pathname.startsWith(tab.to)
-  }
+  const pathname = location.pathname
+  const activeTab = tabs.find((tab) => tab.owns.some((route) =>
+    route === '/' ? pathname === '/' : pathname === route || pathname.startsWith(`${route}/`),
+  ))?.label ?? 'Home'
 
   const rail = (
     <>
@@ -335,57 +350,52 @@ export default function Layout({ children }: { children: ReactNode }) {
         <ChevronRight size={18} />
       </Link>
       <div className="campus-rule" />
-      <h3>My shortcuts</h3>
-      <NavLink to="/announcements" className="campus-navlink"><Search />Search Atenza</NavLink>
-      {representativeOnly ? (
-        <>
-          <button
-            type="button"
-            className="campus-navlink"
-            aria-pressed={repMode === 'student'}
-            onClick={() => {
-              const next = repMode === 'officer' ? 'student' : 'officer'
-              localStorage.setItem('repMode', next)
-              navigate(next === 'officer' ? '/scan' : '/')
-            }}
-          >
-            {repMode === 'student' ? 'OFFICER MODE' : 'STUDENT MODE'}
-          </button>
-          <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan</NavLink>
-          {repMode === 'student' && (
-            <>
-              <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
-              <NavLink to="/my-qr" className="campus-navlink"><QrCode />My QR code</NavLink>
-            </>
-          )}
-        </>
-      ) : personalLinks}
-      {managementLinks && (
+      <h2>Personal</h2>
+      {canCreateEvents(profile, roles) && <Link to="/events" state={{ createEvent: true }} className="campus-navlink"><Plus />Create event</Link>}
+      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My QR code</NavLink>
+      <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
+      {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
+      <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
+      {canScan && (
         <>
           <div className="campus-rule" />
-          <h3>Management</h3>
-          {managementLinks}
+          <h2>Scanning</h2>
+          <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan attendance</NavLink>
+          <NavLink to="/offline#reviews" className="campus-navlink"><ClipboardCheck />Scan reviews</NavLink>
+        </>
+      )}
+      {(isOfficer || canAccessAdmin || superAdmin) && (
+        <>
+          <div className="campus-rule" />
+          <details>
+          <summary>Management</summary>
+          {isOfficer && <NavLink to="/officer" className="campus-navlink"><UserRoundCog />Officer hub</NavLink>}
+          {isOfficer && <NavLink to="/analytics" className="campus-navlink"><ChartNoAxesCombined />Analytics</NavLink>}
+          {isOfficer && <NavLink to="/archive" className="campus-navlink"><Archive />Archive</NavLink>}
+          {canAccessAdmin && <NavLink to="/admin" className="campus-navlink"><ShieldCheck />Admin</NavLink>}
+          {superAdmin && <NavLink to="/super-admin" className="campus-navlink"><Building2 />Super Admin</NavLink>}
+          </details>
         </>
       )}
       <div className="campus-rule" />
-      <h3>My organization</h3>
-      <button type="button" className="campus-profile" onClick={() => navigate('/settings')}>
+      <div className="campus-org-row">
         <img className="campus-org" src="/img/digits-nav-logo.svg" alt="" />
         <span>
           <b>{currentOrgName || 'DIGITS'}</b>
           <small>{today}</small>
         </span>
-      </button>
+      </div>
       {orgs.length > 1 && (
-        <select
-          className="campus-navlink"
-          aria-label="Switch organization"
-          value={currentOrgId ?? ''}
-          disabled={switchingOrg}
-          onChange={(e) => void switchOrg(Number(e.target.value))}
-        >
-          {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
+        <label className="campus-org-switch">
+          <span>Switch organization</span>
+          <select
+            value={currentOrgId ?? ''}
+            disabled={switchingOrg}
+            onChange={(e) => void switchOrg(Number(e.target.value))}
+          >
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </label>
       )}
       {(installEvent || isIos) && (
         <button type="button" className="campus-navlink" onClick={() => void install()}>
@@ -424,35 +434,38 @@ export default function Layout({ children }: { children: ReactNode }) {
               <img src="/atenza.svg" alt="" />
               <span className="campus-wordmark">Atenza</span>
             </Link>
-            <Link to="/announcements" className="campus-search" aria-label="Search announcements">
-              <Search size={18} />
-              <span>Search Atenza</span>
-            </Link>
           </div>
 
           <nav className="campus-nav" aria-label="Main">
             {tabs.map((tab) => {
               const Icon = tab.Icon
-              const active = isTabActive(tab)
+              const active = activeTab === tab.label
+              const qrChoice = !!tab.qr && canScan
+              const content = <><span><Icon /></span>{tab.label}</>
+              if (qrChoice || tab.Icon === Menu) return (
+                <button key={tab.label} type="button" aria-haspopup="dialog"
+                  aria-expanded={qrChoice ? qrChoiceOpen : drawerOpen}
+                  aria-current={active ? 'page' : undefined}
+                  className={qrChoice ? 'qr-tab' : undefined}
+                  onClick={() => qrChoice ? setQrChoiceOpen(true) : setDrawerOpen(true)}>
+                  {content}
+                </button>
+              )
               return (
                 <Link
                   key={tab.label}
                   to={tab.to}
-                  title={tab.label}
+                  title={tab.qr ? 'My QR code' : tab.label}
                   aria-current={active ? 'page' : undefined}
                   className={tab.qr ? 'qr-tab' : undefined}
                 >
-                  <span><Icon /></span>
-                  {tab.label}
+                  {content}
                 </Link>
               )
             })}
           </nav>
 
           <div className="campus-tools">
-            {isOfficer && (
-              <Link to="/officer" className="campus-round" aria-label="Officer hub"><Plus /></Link>
-            )}
             <span className="campus-round" style={{ padding: 0, borderRadius: '50%' }}>
               <ThemeToggle />
             </span>
@@ -466,8 +479,10 @@ export default function Layout({ children }: { children: ReactNode }) {
             </Link>
             <button
               type="button"
+              ref={accountTriggerRef}
               className="campus-account"
-              aria-label="My profile"
+              aria-label="Account menu"
+              aria-controls={accountOpen ? 'campus-account-menu' : undefined}
               aria-expanded={accountOpen}
               onClick={() => setAccountOpen(!accountOpen)}
             >
@@ -475,7 +490,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               <ChevronDown size={15} />
             </button>
             {accountOpen && (
-              <div className="campus-panel" style={{ position: 'absolute', top: 62, right: 12, zIndex: 130, width: 220, padding: 12 }}>
+              <div
+                id="campus-account-menu"
+                ref={accountMenuRef}
+                role="group"
+                aria-label="Account menu"
+                className="campus-panel campus-account-menu"
+              >
                 <strong>{fullName(profile)}</strong>
                 <small className="muted" style={{ display: 'block', margin: '2px 0 10px' }}>{roles.join(', ') || accessLabel.toLowerCase()}</small>
                 <Link to="/settings" className="campus-navlink"><Settings />Settings</Link>
@@ -493,7 +514,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </main>
         <aside className="campus-right" aria-label="Organization updates">
           <div className="campus-panel">
-            <h3>Upcoming events</h3>
+            <h2>Organization updates</h2>
             <Link to="/events" className="campus-event">
               <CalendarDays />
               <span><b>Event calendar</b><small>View activities and sessions</small></span>
@@ -513,24 +534,45 @@ export default function Layout({ children }: { children: ReactNode }) {
       <footer className="campus-shell-footer">© 2026 DIGITS Organization · QR Attendance System</footer>
 
       {drawerOpen && (
-        <div className="campus-drawer" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="campus-drawer__backdrop" onClick={() => setDrawerOpen(false)} />
+        <Modal id="campus-drawer" titleId="campus-drawer-title" dismiss={() => setDrawerOpen(false)}>
           <div className="campus-drawer__panel">
-            <div className="line" style={{ marginBottom: 12 }}>
-              <strong>{currentOrgName || 'DIGITS'}</strong>
+            <div className="campus-dialog-heading">
+              <strong id="campus-drawer-title">Menu</strong>
               <button type="button" className="campus-round" aria-label="Close menu" onClick={() => setDrawerOpen(false)}><X /></button>
             </div>
             {rail}
+            <div id="drawer-status" role="status" />
           </div>
-        </div>
+        </Modal>
       )}
 
+      {qrChoiceOpen && canScan && (
+        <Modal id="campus-choice" titleId="qr-choice-title" dismiss={() => setQrChoiceOpen(false)}>
+          <div className="campus-choice__panel">
+            <div className="campus-dialog-heading">
+              <strong id="qr-choice-title">QR code</strong>
+              <button type="button" className="campus-round" aria-label="Close QR options" onClick={() => setQrChoiceOpen(false)}><X /></button>
+            </div>
+            <Link to="/my-qr" className="campus-choice__option">
+              <QrCode />
+              <span><b>My ID</b><small>Show my QR code for attendance</small></span>
+            </Link>
+            <Link to="/scan" className="campus-choice__option">
+              <ScanLine />
+              <span><b>Scan attendance</b><small>Record scans for your station</small></span>
+            </Link>
+          </div>
+        </Modal>
+      )}
+
+      <div className="campus-status">
+      <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
       {offline && (
         <div id="offlineBanner" className="offline-banner" role="status">
-          Offline — scans will be queued locally
+          {canScan ? 'Offline — scans will be queued locally' : 'Offline — some information may be out of date'}
         </div>
       )}
-      <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
+      </div>
     </>
   )
 }
