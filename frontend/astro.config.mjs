@@ -26,6 +26,7 @@ const pwa = VitePWA({
     globIgnores: ['_astro/*Admin*.js', '_astro/AnalyticsPage.*', '_astro/BulkImportPage.*', '_astro/ArchivePage.*'],
     dontCacheBustURLsMatching: /_astro\//,
     navigateFallback: '/index.html',
+    navigateFallbackDenylist: [/^\/preview(?:\/|\?|$)/],
   },
 })
 
@@ -35,7 +36,9 @@ export default defineConfig({
     hooks: {
       // Vite closes before Astro renders the static SPA entry point.
       'astro:build:done': async ({ dir }) => {
-        const html = await readFile(new URL('index.html', dir), 'utf8')
+        const staging = process.env.PUBLIC_STAGING === 'true'
+        const pages = staging ? ['index.html', 'preview/index.html'] : ['index.html']
+        const html = (await Promise.all(pages.map(page => readFile(new URL(page, dir), 'utf8')))).join('\n')
         const headers = new URL('_headers', dir)
         const template = await readFile(headers, 'utf8')
         const hashes = new Set()
@@ -44,7 +47,6 @@ export default defineConfig({
             hashes.add(`'sha256-${createHash('sha256').update(body.replaceAll('\r\n', '\n')).digest('base64')}'`)
           }
         }
-        const staging = process.env.PUBLIC_STAGING === 'true'
         const database = staging ? 'https://dvnsnsfcltfoysfslxnu.supabase.co' : 'https://wtipcfahcisbbifqtowl.supabase.co'
         const api = staging ? 'https://atenza-api-test.russelmarasigan6.workers.dev' : 'https://atenza-api.russelmarasigan6.workers.dev'
         if (process.env.GITHUB_ACTIONS && process.env.VITE_API_BASE &&
