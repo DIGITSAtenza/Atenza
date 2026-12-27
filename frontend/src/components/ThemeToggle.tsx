@@ -9,9 +9,9 @@ function toggleTheme() {
 
 export default function ThemeToggle() {
   return (
-    <button type="button" className="nav-tool theme-toggle" onClick={toggleTheme}>
-      <span className="to-dark"><Moon /><span className="sr-only">Switch to dark mode</span></span>
-      <span className="to-light"><Sun /><span className="sr-only">Switch to light mode</span></span>
+    <button type="button" className="nav-tool theme-toggle" aria-label="Switch between light and dark mode" onClick={toggleTheme}>
+      <span className="to-dark"><Moon /></span>
+      <span className="to-light"><Sun /></span>
     </button>
   )
 }
