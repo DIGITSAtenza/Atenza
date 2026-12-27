@@ -14,6 +14,23 @@ function fixture() {
   const act = (actor: string, c: Command) => post(b, actor, c, String(b.log.length), new Date().toISOString())
   return { b, act }
 }
+test('attendance holds block only the affected paper release, allow cash and hide private review state', () => {
+  const { b, act } = fixture()
+  const release = { action: 'release', student, period }
+  b.attendanceHolds = [{ student, period }]
+  act(treasurer, { action: 'cash', student, cents: 20_000 })
+  for (const viewer of [student, desk, treasurer]) {
+    const account = project(b, viewer).accounts.find(a => a.person.id === student)
+    expect(account?.clearance.find(c => c.period === period)).toMatchObject({ attendanceHold: true, eligible: false })
+  }
+  expect(project(b, rep).accounts.find(a => a.person.id === student)?.clearance.some(c => c.attendanceHold)).toBeFalsy()
+  expect(() => act(desk, release)).toThrow()
+  b.attendanceHolds = [{ student, period: '2026 second' }, { student: rep, period }]
+  expect(standing(b, student, period).eligible).toBe(true)
+  act(desk, release)
+  expect(standing(b, student, period).released).toBe(true)
+})
+
 test('representative remittance reserves only its own charge; paper requires verification and releases once', () => {
   const { b, act } = fixture()
   const collect = { action: 'collect', student, debt: 'D11', cents: 5000 }

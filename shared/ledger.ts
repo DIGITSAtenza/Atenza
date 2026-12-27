@@ -44,6 +44,7 @@ export interface Book {
   open: string[]
   periods: string[]
   enrolled: { student: string; period: string }[]
+  attendanceHolds?: { student: string; period: string }[]
   revision: string
 }
 export type Command = Partial<
@@ -113,12 +114,14 @@ export function standing(b: Book, student: string, period: string) {
   const balance = sum(items.map((d) => d.dueCents))
   const released = b.log.some((e) => e.student === student && e.period === period && e.action === 'release')
   const review = b.log.some((e) => e.student === student && (openCase(b, e) || pending(b, e)))
+  const attendanceHold = b.attendanceHolds?.some((h) => h.student === student && h.period === period) ?? false
   const eligible =
     b.enrolled.some((n) => n.student === student && n.period === period) &&
     b.open.includes(period) &&
     !balance &&
-    !review
-  return { eligible, released, review, balance }
+    !review &&
+    !attendanceHold
+  return { eligible, released, review, attendanceHold, balance }
 }
 export function assigned(b: Book, p: Person, d: Debt) {
   const student = b.people.find((u) => u.id === d.student)
@@ -427,6 +430,7 @@ export function project(b: Book, actor: string) {
       return {
         period,
         eligible: (full || desk || own) && s.eligible,
+        attendanceHold: (full || desk || own) && s.attendanceHold,
         released: (full || desk || own) && s.released,
       }
     })
