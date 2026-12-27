@@ -5,6 +5,7 @@
 @import './styles/workspace.css';
 @import './styles/theme.css';
 @import './styles/motion.css';
+@import './styles/campus-shell.css';
 
 @theme {
   --color-page:#f8f7f5;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
@@ -56,6 +56,13 @@ export default function EventsPage() {
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<EventForm>({ ...BLANK_FORM })
   const [showForm, setShowForm] = useState(false)
+  const location = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!canCreate || !location.state?.createEvent) return
+    setShowForm(true)
+    navigate('/events', { replace: true, state: null })
+  }, [canCreate, location.state, navigate])
   const [saving, setSaving] = useState(false)
   const [filter, setFilter] = useState<(typeof STATUS_TABS)[number]>('all')
 

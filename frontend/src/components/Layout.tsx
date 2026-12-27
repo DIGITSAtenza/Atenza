@@ -4,17 +4,21 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import {
   canAccessAdminPanel,
+  canCreateEvents,
   canUseOfficerTools,
   fullName,
   isRepresentativeOnly,
   isSuperAdmin,
 } from '../lib/types'
 
-import { Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Download,
-  LayoutDashboard, LogOut, Megaphone, Menu, PanelLeft, QrCode, ScanLine, Settings, ShieldCheck,
-  UserRoundCog, Volume2, VolumeOff, Wallet, X } from 'lucide-react'
-import { GuestBrand } from './PublicLayout'
+import {
+  Archive, Bell, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
+  ClipboardCheck, Download, House, LogOut, Megaphone, Menu,
+  Plus, QrCode, ScanLine, Settings, ShieldCheck, UserRoundCog,
+  Volume2, VolumeOff, Wallet, X,
+} from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
+import Modal from './Modal'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -38,20 +42,18 @@ const badges = new WeakMap<object, { value: number; checked: number }>()
 const organizationLists = new WeakMap<object, { rows: OrgOption[]; expires: number }>()
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { profile, roles, signOut, refreshProfile } = useAuth()
+  const { profile, roles, scanner, session, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [unread, setUnread] = useState(0)
   const [orgs, setOrgs] = useState<OrgOption[]>([])
   const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
   const [switchingOrg, setSwitchingOrg] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
-    return window.localStorage.getItem('digits-sidebar-collapsed') === 'true'
-  })
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
   const [muted, setMuted] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
+    if (typeof window === 'undefined') return true
     return window.localStorage.getItem(BGM_KEY) !== 'false'
   })
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
@@ -59,6 +61,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const startedRef = useRef(false)
+  const accountTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const accountMenuRef = useRef<HTMLDivElement | null>(null)
 
   // Spread periodic requests out after a group signs in at the same time.
   useEffect(() => {
@@ -107,13 +111,13 @@ export default function Layout({ children }: { children: ReactNode }) {
       active = false
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
-      window.removeEventListener('online', schedule)
-      window.removeEventListener('offline', schedule)
+      document.removeEventListener('online', schedule)
+      document.removeEventListener('offline', schedule)
       window.removeEventListener('atenza:notifications-read', count)
     }
   }, [profile])
 
-  // -- organization switcher (legacy base.html only shows it for multi-org users)
+  // -- organization switcher
   useEffect(() => {
     if (!profile) {
       setOrgs([])
@@ -140,53 +144,64 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
   }, [profile])
 
+  function showToast(message: string, kind: 'error' | 'info' = 'info') {
+    const region = document.getElementById('drawer-status') ?? document.getElementById('toastRegion')
+    if (!region) return
+    const node = document.createElement('div')
+    node.className = `campus-toast campus-toast--${kind}`
+    node.textContent = message
+    region.replaceChildren(node)
+    window.setTimeout(() => node.remove(), 6000)
+  }
+
   async function switchOrg(orgId: number) {
     if (orgId === currentOrgId) return
     setSwitchingOrg(true)
     const { error } = await supabase.rpc('switch_org', { p_org_id: orgId })
     if (error) {
       setSwitchingOrg(false)
-      window.alert(error.message)
+      showToast('Could not switch organizations. Check your connection and try again.', 'error')
       return
     }
     setCurrentOrgId(orgId)
     await refreshProfile()
-    // Org-scoped queries key off users.org_id, so reload the shell on the
-    // dashboard like the legacy POST /switch-org redirect did.
     window.location.assign('/')
   }
 
-  // -- body classes drive the legacy layout (sidebar offset / mobile drawer)
   useEffect(() => {
     document.body.classList.add('app-authenticated')
     return () => document.body.classList.remove('app-authenticated')
   }, [])
 
   useEffect(() => {
-    document.body.classList.toggle('sidebar-collapsed', collapsed)
-  }, [collapsed])
-
-  useEffect(() => {
-    setSidebarOpen(false)
+    setDrawerOpen(false)
+    setAccountOpen(false)
+    setQrChoiceOpen(false)
   }, [location.key])
 
   useEffect(() => {
-    if (!sidebarOpen) { return }
-    const desktop = window.matchMedia('(min-width: 901px)')
-    const trigger = document.getElementById('navToggle')
-    const close = () => setSidebarOpen(false)
+    if (!accountOpen) return
+    accountMenuRef.current?.querySelector('a')?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { close() }
+      if (event.key === 'Escape') {
+        setAccountOpen(false)
+        accountTriggerRef.current?.focus()
+      }
     }
-    document.getElementById('sidebarClose')?.focus()
-    desktop.addEventListener('change', close)
+    const dismissOutside = (event: Event) => {
+      const target = event.target as Node
+      if (!accountMenuRef.current?.contains(target) &&
+        !accountTriggerRef.current?.contains(target)) setAccountOpen(false)
+    }
     document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
     return () => {
-      desktop.removeEventListener('change', close)
       document.removeEventListener('keydown', onKey)
-      trigger?.focus({ preventScroll: true })
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('focusin', dismissOutside)
     }
-  }, [sidebarOpen])
+  }, [accountOpen])
 
   // -- offline banner
   useEffect(() => {
@@ -221,7 +236,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('beforeinstallprompt', onPrompt)
   }, [])
 
-  // -- background music: start on first gesture unless the user muted it
+  // -- background music: muted by default, opt-in from the menu
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
@@ -263,12 +278,6 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
   }
 
-  function toggleCollapsed() {
-    const next = !collapsed
-    setCollapsed(next)
-    localStorage.setItem('digits-sidebar-collapsed', String(next))
-  }
-
   async function install() {
     if (installEvent) {
       await installEvent.prompt()
@@ -276,13 +285,13 @@ export default function Layout({ children }: { children: ReactNode }) {
       setInstallEvent(null)
       return
     }
-    if (isIos) window.alert('In Safari, tap Share, then Add to Home Screen.')
+    if (isIos) showToast('In Safari, tap Share, then Add to Home Screen.')
   }
 
   async function logout() {
     const error = await signOut()
     if (error) {
-      window.alert(error)
+      showToast('Could not sign out right now. Check your connection and try again.', 'error')
       return
     }
     navigate('/login', { replace: true })
@@ -292,211 +301,278 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isOfficer = canUseOfficerTools(profile, roles)
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
   const superAdmin = isSuperAdmin(profile)
-  const repMode = (typeof window !== 'undefined' && localStorage.getItem('repMode')) || 'officer'
+  const canScan = !!scanner && scanner.auth_user_id === session?.user.id
+  const financeEnabled = import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true'
+  const financeLabel = financeEnabled ? 'Finance' : 'Sanctions'
+  const financeTo = financeEnabled ? '/finance' : '/sanctions'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
   const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
+  const initials = `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`
+  const avatar = (
+    <span className="campus-avatar">
+      {profile?.photo ? <img src={profile.photo} alt="" loading="lazy" decoding="async" /> : initials}
+    </span>
+  )
+  const today = new Date().toLocaleDateString('en-PH', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+  })
+
+  // One destination registry owns every signed-in route, so exactly one tab is active.
+  const tabs: Array<{
+    label: string
+    to: string
+    Icon: typeof House
+    qr?: boolean
+    owns: string[]
+  }> = [
+    { label: 'Home', to: '/', Icon: House, owns: ['/', '/notifications', '/announcements'] },
+    { label: 'Events', to: '/events', Icon: CalendarDays, owns: ['/events', '/archive'] },
+    { label: 'QR', to: '/my-qr', Icon: QrCode, qr: true, owns: ['/my-qr', '/generate-qr', '/scan', '/offline'] },
+    { label: financeLabel, to: financeTo, Icon: Wallet, owns: [financeTo] },
+    {
+      label: 'Menu', to: '/settings', Icon: Menu,
+      owns: ['/settings', '/admin', '/super-admin', '/officer', '/analytics', '/dashboard-picker', '/bulk-import', '/link-profile', ...(financeEnabled ? ['/sanctions'] : [])],
+    },
+  ]
+  const pathname = location.pathname
+  const activeTab = tabs.find((tab) => tab.owns.some((route) =>
+    route === '/' ? pathname === '/' : pathname === route || pathname.startsWith(`${route}/`),
+  ))?.label ?? 'Home'
+
+  const rail = (
+    <>
+      <Link to="/settings" className="campus-profile">
+        {avatar}
+        <span>
+          <b>{fullName(profile)}</b>
+          <small>{roles.join(', ') || accessLabel.toLowerCase()}</small>
+        </span>
+        <ChevronRight size={18} />
+      </Link>
+      <div className="campus-rule" />
+      <h2>Personal</h2>
+      {canCreateEvents(profile, roles) && <Link to="/events" state={{ createEvent: true }} className="campus-navlink"><Plus />Create event</Link>}
+      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My QR code</NavLink>
+      <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
+      {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
+      <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
+      {canScan && (
+        <>
+          <div className="campus-rule" />
+          <h2>Scanning</h2>
+          <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan attendance</NavLink>
+          <NavLink to="/offline#reviews" className="campus-navlink"><ClipboardCheck />Scan reviews</NavLink>
+        </>
+      )}
+      {(isOfficer || canAccessAdmin || superAdmin) && (
+        <>
+          <div className="campus-rule" />
+          <details>
+          <summary>Management</summary>
+          {isOfficer && <NavLink to="/officer" className="campus-navlink"><UserRoundCog />Officer hub</NavLink>}
+          {isOfficer && <NavLink to="/analytics" className="campus-navlink"><ChartNoAxesCombined />Analytics</NavLink>}
+          {isOfficer && <NavLink to="/archive" className="campus-navlink"><Archive />Archive</NavLink>}
+          {canAccessAdmin && <NavLink to="/admin" className="campus-navlink"><ShieldCheck />Admin</NavLink>}
+          {superAdmin && <NavLink to="/super-admin" className="campus-navlink"><Building2 />Super Admin</NavLink>}
+          </details>
+        </>
+      )}
+      <div className="campus-rule" />
+      <div className="campus-org-row">
+        <img className="campus-org" src="/img/digits-nav-logo.svg" alt="" />
+        <span>
+          <b>{currentOrgName || 'DIGITS'}</b>
+          <small>{today}</small>
+        </span>
+      </div>
+      {orgs.length > 1 && (
+        <label className="campus-org-switch">
+          <span>Switch organization</span>
+          <select
+            value={currentOrgId ?? ''}
+            disabled={switchingOrg}
+            onChange={(e) => void switchOrg(Number(e.target.value))}
+          >
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </label>
+      )}
+      {(installEvent || isIos) && (
+        <button type="button" className="campus-navlink" onClick={() => void install()}>
+          <Download /> Install app
+        </button>
+      )}
+      <div className="campus-rule" />
+      <button type="button" className="campus-navlink" onClick={toggleMusic}>
+        {muted ? <VolumeOff /> : <Volume2 />}
+        {muted ? 'Unmute background music' : 'Mute background music'}
+      </button>
+      <button type="button" className="campus-navlink" onClick={() => void logout()}>
+        <LogOut /> Sign out
+      </button>
+    </>
+  )
 
   return (
     <>
-      <a href="#main" className="skip-link" inert={sidebarOpen}>
-        Skip to main content
-      </a>
+      <a href="#main" className="skip-link">Skip to main content</a>
       <audio ref={audioRef} src={BGM_SRC} preload="none" loop />
 
-      <nav className="navbar" aria-label="Primary" inert={sidebarOpen}>
-        <div className="nav-container">
-          <button
-            id="navToggle"
-            className="nav-tool nav-toggle"
-            type="button"
-            aria-label="Open navigation"
-            aria-expanded={sidebarOpen}
-            aria-controls="primaryMenu"
-            onClick={() => setSidebarOpen(true)}
-          >
-            <Menu />
-          </button>
-          <button
-            id="sidebarDesktopToggle"
-            className="nav-tool sidebar-desktop-toggle"
-            type="button"
-            aria-label={collapsed ? 'Show sidebar' : 'Hide sidebar'}
-            title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
-            aria-pressed={collapsed}
-            aria-controls="primaryMenu"
-            onClick={toggleCollapsed}
-          >
-            <PanelLeft />
-          </button>
-          <div className="nav-context">{currentOrgName || 'DIGITS'} <span>/ Attendance</span></div>
-          <div className="nav-date"><CalendarDays />{new Date().toLocaleDateString('en-PH', {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'Asia/Manila'})}</div>
-          <div className="nav-tools">
-            <ThemeToggle />
-            <NavLink to="/notifications" className="nav-tool" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+      <header className="campus-header">
+        <div className="campus-header__inner">
+          <div className="campus-brandarea">
+            <button
+              type="button"
+              className="campus-menu-toggle"
+              aria-label="Open menu"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Menu />
+            </button>
+            <Link to="/" className="campus-brand" aria-label="Atenza home">
+              <img src="/atenza.svg" alt="" />
+              <span className="campus-wordmark">Atenza</span>
+            </Link>
+          </div>
+
+          <nav className="campus-nav" aria-label="Main">
+            {tabs.map((tab) => {
+              const Icon = tab.Icon
+              const active = activeTab === tab.label
+              const qrChoice = !!tab.qr && canScan
+              const content = <><span><Icon /></span>{tab.label}</>
+              if (qrChoice || tab.Icon === Menu) return (
+                <button key={tab.label} type="button" aria-haspopup="dialog"
+                  aria-expanded={qrChoice ? qrChoiceOpen : drawerOpen}
+                  aria-current={active ? 'page' : undefined}
+                  className={qrChoice ? 'qr-tab' : undefined}
+                  onClick={() => qrChoice ? setQrChoiceOpen(true) : setDrawerOpen(true)}>
+                  {content}
+                </button>
+              )
+              return (
+                <Link
+                  key={tab.label}
+                  to={tab.to}
+                  title={tab.qr ? 'My QR code' : tab.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={tab.qr ? 'qr-tab' : undefined}
+                >
+                  {content}
+                </Link>
+              )
+            })}
+          </nav>
+
+          <div className="campus-tools">
+            <span className="campus-round" style={{ padding: 0, borderRadius: '50%' }}>
+              <ThemeToggle />
+            </span>
+            <Link
+              to="/notifications"
+              className="campus-round"
+              aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+            >
               <Bell />
-              {unread > 0 && <span className="nav-badge officer">{unread > 99 ? '99+' : unread}</span>}
-            </NavLink>
+              {unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
+            </Link>
+            <button
+              type="button"
+              ref={accountTriggerRef}
+              className="campus-account"
+              aria-label="Account menu"
+              aria-controls={accountOpen ? 'campus-account-menu' : undefined}
+              aria-expanded={accountOpen}
+              onClick={() => setAccountOpen(!accountOpen)}
+            >
+              {avatar}
+              <ChevronDown size={15} />
+            </button>
+            {accountOpen && (
+              <div
+                id="campus-account-menu"
+                ref={accountMenuRef}
+                role="group"
+                aria-label="Account menu"
+                className="campus-panel campus-account-menu"
+              >
+                <strong>{fullName(profile)}</strong>
+                <small className="muted" style={{ display: 'block', margin: '2px 0 10px' }}>{roles.join(', ') || accessLabel.toLowerCase()}</small>
+                <Link to="/settings" className="campus-navlink"><Settings />Settings</Link>
+                <button type="button" className="campus-navlink" onClick={() => void logout()}><LogOut />Sign out</button>
+              </div>
+            )}
           </div>
         </div>
-      </nav>
+      </header>
 
-      <aside
-        id="primaryMenu"
-        role={sidebarOpen ? 'dialog' : undefined}
-        aria-modal={sidebarOpen || undefined}
-        className={`sidebar${sidebarOpen ? ' is-open' : ''}`}
-        aria-label="Application navigation"
-      >
-        <div className="sidebar-brand">
-          <GuestBrand />
-          <button
-            id="sidebarClose"
-            className="sidebar-close"
-            type="button"
-            aria-label="Close navigation"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X />
-          </button>
-        </div>
-
-        <div className="sidebar-profile">
-          <span className="avatar">{profile?.photo ? <img src={profile.photo} alt="" loading="lazy" decoding="async" /> : `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`}</span>
-          <div><strong>{fullName(profile)}</strong><small>{roles.join(', ') || accessLabel.toLowerCase()}</small></div>
-        </div>
-
-        <div className="nav-menu">
-          <span className="nav-group">Workspace</span>
-          {representativeOnly ? (
-            <>
-              <button
-                id="studentModeToggle"
-                type="button"
-                className="nav-link"
-                aria-pressed={repMode === 'student'}
-                aria-label="Switch mode"
-                onClick={() => {
-                  const next = repMode === 'officer' ? 'student' : 'officer'
-                  localStorage.setItem('repMode', next)
-                  navigate(next === 'officer' ? '/scan' : '/')
-                }}
-              >
-                {repMode === 'student' ? 'OFFICER MODE' : 'STUDENT MODE'}
-              </button>
-              <NavLink to="/scan" className="nav-link"><ScanLine />Scan</NavLink>
-              {repMode === 'student' && (
-                <>
-                  <NavLink to="/" end className="nav-link"><LayoutDashboard />Dashboard</NavLink>
-                  <NavLink to="/announcements" className="nav-link"><Megaphone />Announcements</NavLink>
-                  <NavLink to="/my-qr" className="nav-link"><QrCode />My QR code</NavLink>
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              <NavLink to="/" end className="nav-link"><LayoutDashboard />Dashboard</NavLink>
-              <NavLink to="/my-qr" className="nav-link"><QrCode />My QR code</NavLink>
-              {isOfficer && <NavLink to="/scan" className="nav-link"><ScanLine />Scan</NavLink>}
-              {isOfficer && <NavLink to="/offline#reviews" className="nav-link"><ClipboardCheck />Scan Reviews</NavLink>}
-              <NavLink to="/announcements" className="nav-link"><Megaphone />Announcements</NavLink>
-            </>
-          )}
-
-          {isOfficer && (
-            <>
-              <span className="nav-group">Management</span>
-              <NavLink to="/officer" className="nav-link"><UserRoundCog />Officer hub</NavLink>
-              <NavLink to="/analytics" className="nav-link"><ChartNoAxesCombined />Analytics</NavLink>
-              <NavLink to="/archive" className="nav-link"><Archive />Archive</NavLink>
-            </>
-          )}
-          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
-            <NavLink to="/finance" className="nav-link"><Wallet />Finance</NavLink>
-          )}
-          <NavLink to="/sanctions" className="nav-link"><Wallet />Sanctions</NavLink>
-          <NavLink to="/settings" className="nav-link"><Settings />Settings</NavLink>
-          {orgs.length > 1 && (
-            <div className="nav-org-switch" style={{ margin: 0 }}>
-              <label className="sr-only" htmlFor="orgSwitchSelect">
-                Switch organization
-              </label>
-              <select
-                id="orgSwitchSelect"
-                className="nav-link"
-                style={{ width: '100%' }}
-                value={currentOrgId ?? ''}
-                disabled={switchingOrg}
-                onChange={(e) => void switchOrg(Number(e.target.value))}
-              >
-                {orgs.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {canAccessAdmin && (
-            <NavLink to="/admin" className="nav-link"><ShieldCheck />Admin</NavLink>
-          )}
-          {superAdmin && (
-            <NavLink to="/super-admin" className="nav-link"><Building2 />Super Admin</NavLink>
-          )}
-          {(installEvent || isIos) && (
-            <button
-              id="installAppButton"
-              type="button"
-              className="nav-link"
-              style={{ border: 0, background: 'none', cursor: 'pointer', color: 'var(--gold)', textAlign: 'left' }}
-              aria-label="Install DIGITS app"
-              onClick={() => void install()}
-            >
-              <Download /> Install app
-            </button>
-          )}
-        </div>
-
-        <button type="button" className="nav-link nav-logout" onClick={() => void logout()}>
-          <LogOut /> Sign out
-        </button>
-        <button
-          id="audioToggle"
-          className="audio-dock"
-          type="button"
-          aria-label={muted ? 'Unmute background music' : 'Mute background music'}
-          aria-pressed={!muted}
-          title="Toggle background music"
-          onClick={toggleMusic}
-        >
-          {muted ? <VolumeOff /> : <Volume2 />}
-        </button>
-      </aside>
-
-      {sidebarOpen && (
-        <div
-          id="sidebarBackdrop"
-          className="sidebar-backdrop"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <div className="app-shell" inert={sidebarOpen}>
-        <main id="main" tabIndex={-1} className="main-content">
+      <div className="campus-workspace">
+        <aside className="campus-left" aria-label="Shortcuts">{rail}</aside>
+        <main id="main" tabIndex={-1} className="campus-main">
           {children}
         </main>
-        <footer className="footer">
-          <div className="footer-content">
-            <p>© 2026 DIGITS Organization — QR Attendance System</p>
+        <aside className="campus-right" aria-label="Organization updates">
+          <div className="campus-panel">
+            <h2>Organization updates</h2>
+            <Link to="/events" className="campus-event">
+              <CalendarDays />
+              <span><b>Event calendar</b><small>View activities and sessions</small></span>
+            </Link>
+            <Link to="/announcements" className="campus-event">
+              <Megaphone />
+              <span><b>Announcements</b><small>Official updates from DIGITS</small></span>
+            </Link>
+            <Link to="/notifications" className="campus-event">
+              <Bell />
+              <span><b>Notifications</b><small>{unread > 0 ? `${unread} unread` : 'View your inbox'}</small></span>
+            </Link>
           </div>
-        </footer>
+        </aside>
       </div>
 
+      <footer className="campus-shell-footer">© 2026 DIGITS Organization · QR Attendance System</footer>
+
+      {drawerOpen && (
+        <Modal id="campus-drawer" titleId="campus-drawer-title" dismiss={() => setDrawerOpen(false)}>
+          <div className="campus-drawer__panel">
+            <div className="campus-dialog-heading">
+              <strong id="campus-drawer-title">Menu</strong>
+              <button type="button" className="campus-round" aria-label="Close menu" onClick={() => setDrawerOpen(false)}><X /></button>
+            </div>
+            {rail}
+            <div id="drawer-status" role="status" />
+          </div>
+        </Modal>
+      )}
+
+      {qrChoiceOpen && canScan && (
+        <Modal id="campus-choice" titleId="qr-choice-title" dismiss={() => setQrChoiceOpen(false)}>
+          <div className="campus-choice__panel">
+            <div className="campus-dialog-heading">
+              <strong id="qr-choice-title">QR code</strong>
+              <button type="button" className="campus-round" aria-label="Close QR options" onClick={() => setQrChoiceOpen(false)}><X /></button>
+            </div>
+            <Link to="/my-qr" className="campus-choice__option">
+              <QrCode />
+              <span><b>My ID</b><small>Show my QR code for attendance</small></span>
+            </Link>
+            <Link to="/scan" className="campus-choice__option">
+              <ScanLine />
+              <span><b>Scan attendance</b><small>Record scans for your station</small></span>
+            </Link>
+          </div>
+        </Modal>
+      )}
+
+      <div className="campus-status">
+      <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
       {offline && (
         <div id="offlineBanner" className="offline-banner" role="status">
-          Offline — scans will be queued locally
+          {canScan ? 'Offline — scans will be queued locally' : 'Offline — some information may be out of date'}
         </div>
       )}
-      <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
+      </div>
     </>
   )
 }
