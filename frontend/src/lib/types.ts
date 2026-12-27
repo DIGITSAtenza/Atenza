@@ -37,6 +37,8 @@ export interface OfficerRole {
 }
 
 export interface AttendanceEvent {
+  verify_identity?: boolean
+  station_names?: string[]
   id: number
   event_id: string
   event_name: string

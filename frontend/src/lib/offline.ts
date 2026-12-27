@@ -3,6 +3,8 @@ import { manilaDate } from './attendanceDate'
 
 export type ScanStatus = 'queued' | 'retryable' | 'needs_review' | 'rejected'
 interface Capture {
+  manual_reason?: string
+  identity_confirmed?: boolean
   student_id: string
   event_id: string
   session_type: string
@@ -53,13 +55,13 @@ export async function readLegacyScans(org: number): Promise<LegacyScan[]> {
       }
     }
   })
-  if (!legacy.length) return []
+  if (!legacy.length) {return []}
   const recovered = new Set(await tx('readonly', s => s.transaction.objectStore(RECOVERED).getAllKeys(), true))
   return legacy.filter(row => !recovered.has(row.id))
 }
 
 function owner(user: number | null, org: number | null, uid: string | null) {
-  if (!user || !org || !uid || user < 1 || org < 1) throw Error('Sign in with an active officer profile first.')
+  if (!user || !org || !uid || user < 1 || org < 1) {throw Error('Sign in with an active officer profile first.')}
   return [org, user, uid]
 }
 
@@ -74,10 +76,10 @@ function openDb(): Promise<IDBDatabase> {
     req.onupgradeneeded = event => {
       const db = req.result
       db.createObjectStore(RECOVERED)
-      if (event.oldVersion >= 4) return
+      if (event.oldVersion >= 4) {return}
       const store = db.objectStoreNames.contains(STORE)
         ? req.transaction!.objectStore(STORE) : db.createObjectStore(STORE, { keyPath: 'id' })
-      if (store.indexNames.contains('scan_key')) store.deleteIndex('scan_key')
+      if (store.indexNames.contains('scan_key')) {store.deleteIndex('scan_key')}
       store.createIndex('scan_key', 'scan_key', { unique: true })
       store.createIndex('owner', ['org_id', 'scanned_by', 'auth_user_id'])
       // Preserve older captures for supervised recovery. Never infer a missing
@@ -85,7 +87,7 @@ function openDb(): Promise<IDBDatabase> {
       const cursor = store.openCursor()
       cursor.onsuccess = () => {
         const row = cursor.result
-        if (!row) return
+        if (!row) {return}
         const value = row.value
         if (!value.auth_user_id || !value.scanned_by || !value.org_id) {
           row.update({ ...value, status: 'needs_review', error_message: 'Original ownership unverified' })
@@ -96,8 +98,8 @@ function openDb(): Promise<IDBDatabase> {
     req.onsuccess = () => {
       const db = req.result
       db.onversionchange = () => db.close()
-      if (blocked) db.close()
-      else resolve(db)
+      if (blocked) {db.close()}
+      else {resolve(db)}
     }
     req.onerror = () => reject(req.error)
   })
@@ -130,14 +132,14 @@ function captureKey(scan: Capture) {
 
 export async function recoverLegacyScan(client: SupabaseClient, row: LegacyScan, org: number, officerStudentId?: string) {
   if (row.org_id !== org || !row.scanned_by || !row.id || !row.student_id || !row.event_id || !row.session_type ||
-    !/(?:Z|[+-]\d\d:\d\d)$/.test(row.scan_time)) throw Error('Incomplete original capture. Keep for manual review.')
+    !/(?:Z|[+-]\d\d:\d\d)$/.test(row.scan_time)) {throw Error('Incomplete original capture. Keep for manual review.')}
   const admin = await client.rpc('current_is_admin')
-  if (admin.error || admin.data !== true) throw Error('Administrator verification required.')
-  if (crossProject && !officerStudentId?.trim()) throw Error('Verify the original officer’s student ID first.')
+  if (admin.error || admin.data !== true) {throw Error('Administrator verification required.')}
+  if (crossProject && !officerStudentId?.trim()) {throw Error('Verify the original officer’s student ID first.')}
   const query = client.from('users').select('id,auth_user_id').eq('org_id', org).eq('is_active', 1)
   const { data, error } = await (officerStudentId
     ? query.eq('student_id', officerStudentId.trim()) : query.eq('id', row.scanned_by)).single()
-  if (error || !data?.auth_user_id) throw Error('Cannot verify the original officer. Keep for manual review.')
+  if (error || !data?.auth_user_id) {throw Error('Cannot verify the original officer. Keep for manual review.')}
   const capture: PendingScan = {
     id: row.id, student_id: row.student_id, event_id: row.event_id, session_type: row.session_type,
     org_id: org, scanned_by: data.id, auth_user_id: data.auth_user_id,
@@ -160,7 +162,7 @@ export async function enqueueScan(scan: Capture) {
   const existing = await tx('readwrite', s => {
     const lookup = s.index('scan_key').getKey(key)
     lookup.onsuccess = () => {
-      if (lookup.result === undefined) s.add(row)
+      if (lookup.result === undefined) {s.add(row)}
     }
     return lookup
   })
@@ -172,8 +174,8 @@ async function finish(scan: PendingScan, status?: ScanStatus, message?: string) 
     const req = s.get(scan.id)
     req.onsuccess = () => {
       const row = req.result as PendingScan | undefined
-      if (!row || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) return
-      if (!status) s.delete(scan.id)
+      if (!row || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) {return}
+      if (!status) {s.delete(scan.id)}
       else if (row.status !== 'rejected' || status === 'rejected') {
         // Keep rejected evidence, but allow a corrected capture with a new timestamp.
         s.put({ ...row, ...(status === 'rejected' ? { scan_key: undefined } : {}),
@@ -193,7 +195,7 @@ const uploads = new Map<string, Promise<Outcome | null>>()
 const batches = new Set<string>()
 
 export async function coordinateReplay(scope: string, run: () => ReturnType<typeof flushPendingScans>) {
-  if (batches.has(scope)) return
+  if (batches.has(scope)) {return}
   batches.add(scope)
   try {
     const locks = globalThis.navigator?.locks
@@ -206,7 +208,7 @@ export async function coordinateReplay(scope: string, run: () => ReturnType<type
 export function uploadScan(client: SupabaseClient, scan: PendingScan, paused?: () => boolean): Promise<Outcome | null> {
   const key = JSON.stringify([scan.auth_user_id, scan.org_id, scan.scanned_by, scan.id])
   const current = uploads.get(key)
-  if (current) return current
+  if (current) {return current}
   const task = sendScan(client, scan, paused).finally(() => uploads.delete(key))
   uploads.set(key, task)
   return task
@@ -216,12 +218,15 @@ async function sendScan(client: SupabaseClient, scan: PendingScan, paused?: () =
   let outcome: Outcome = { status: 'retryable', reason: 'Missing server confirmation. Retry sync.' }
   try {
     const { data: { session } } = await client.auth.getSession()
-    if (paused?.()) return null
-    if (!session || session.user.id !== scan.auth_user_id) throw Error('Sign in as the capturing officer to retry.')
+    if (paused?.()) {return null}
+    if (!session || session.user.id !== scan.auth_user_id) {throw Error('Sign in as the capturing officer to retry.')}
     const { data, error } = await client.rpc('record_scan', {
       p_student_id: scan.student_id, p_event_id: scan.event_id,
       p_session_type: scan.session_type, p_scan_time: scan.scan_time,
       p_client_scan_id: scan.id, p_org_id: scan.org_id, p_scanned_by: scan.scanned_by,
+      ...(scan.manual_reason || scan.identity_confirmed ? { p_note: JSON.stringify({
+        manual_reason: scan.manual_reason, identity_confirmed: scan.identity_confirmed === true,
+      }) } : {}),
     }).setHeader('Authorization', `Bearer ${session.access_token}`)
     if (error) {
       // 025: AT401 requires review; clock skew and unknown errors stay retryable.
@@ -232,11 +237,11 @@ async function sendScan(client: SupabaseClient, scan: PendingScan, paused?: () =
     } else if (data?.client_scan_id === scan.id && ['synced','duplicate','needs_review','dismissed'].includes(data.status)) {
       outcome = { status: data.status, student: data.student_name, mark: data.attendance_status }
     }
-  } catch (e) {
-    outcome = { status: 'retryable', reason: String(e) }
+  } catch (error) {
+    outcome = { status: 'retryable', reason: String(error) }
   }
-  if ('reason' in outcome) await finish(scan, outcome.status, outcome.reason)
-  else await finish(scan)
+  if ('reason' in outcome) {await finish(scan, outcome.status, outcome.reason)}
+  else {await finish(scan)}
   return outcome
 }
 
@@ -245,10 +250,10 @@ export async function flushPendingScans(client: SupabaseClient, user: number | n
   const scans = await listPendingScans(user, org, uid)
   const result = { synced: 0, duplicate: 0, needs_review: 0, dismissed: 0, retryable: 0, rejected: 0 }
   for (const scan of scans) {
-    if (scan.status !== 'queued' && scan.status !== 'retryable') continue
-    if (autoSyncPaused?.()) break
+    if (scan.status !== 'queued' && scan.status !== 'retryable') {continue}
+    if (autoSyncPaused?.()) {break}
     const outcome = await uploadScan(client, scan, autoSyncPaused)
-    if (!outcome) break
+    if (!outcome) {break}
     result[outcome.status]++
     onResult?.(scan, outcome)
   }

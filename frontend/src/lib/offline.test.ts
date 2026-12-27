@@ -164,6 +164,20 @@ it('preserves capture after interruption and unrelated duplicate errors until sp
   expect(await list()).toEqual([])
 })
 
+it('preserves manual reasons and identity confirmation through interrupted replay', async () => {
+  await enqueueScan({ ...scan, identity_confirmed: true, manual_reason: 'Camera malfunction' })
+  const [row] = await list()
+  response.mockRejectedValueOnce(Error('offline'))
+  expect((await replay()).retryable).toBe(1)
+  response.mockResolvedValueOnce({ data: { client_scan_id: row.id, status: 'synced' } })
+  expect((await replay()).synced).toBe(1)
+  expect(rpc).toHaveBeenLastCalledWith('record_scan', expect.objectContaining({
+    p_client_scan_id: row.id, p_scanned_by: scan.scanned_by, p_scan_time: scan.scan_time,
+    p_note: JSON.stringify({ manual_reason: 'Camera malfunction', identity_confirmed: true }),
+  }))
+  expect(await list()).toEqual([])
+})
+
 it('requires a matching durable receipt before removing a completed-event scan', async () => {
   await enqueueScan(scan)
   const [row] = await list()

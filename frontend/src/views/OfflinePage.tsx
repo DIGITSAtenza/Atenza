@@ -125,11 +125,11 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <section className="welcome-section">
+    <div className="campus-task campus-reviews">
+      <div className="task-heading"><h1>Sync &amp; reviews</h1><Link to="/scan" className="btn btn-primary">Scan attendance</Link></div>
+      <section className="task-paper">
         <div>
-          <div className="kicker">{online ? 'Online' : 'Offline'}</div>
-          <h1>Scan Reviews</h1>
+          <span className={`badge ${online ? 'status-active' : 'badge-warning'}`}>{online ? 'Online' : 'Offline'}</span>
           <p>Local queue · {profile?.student_id ?? `Officer #${currentUserId}`} · Org #{currentOrgId} · This browser only</p>
           {offlineMode && <p className="badge badge-warning">Offline Mode ON · Automatic sync paused. Replay now uploads saved scans when connected.</p>}
           <p className="welcome-sub">
@@ -138,10 +138,6 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
               : 'Local scans are available. Uploads require an online officer check.'}
           </p>
           {online && profileUnavailable && <button className="btn btn-secondary" onClick={() => void refreshProfile()}>Retry verification</button>}
-        </div>
-        <div className="header-actions">
-          <Link to="/scan" className="btn btn-primary">Go to Scanner</Link>
-          <Link to="/" className="btn btn-ghost">Dashboard</Link>
         </div>
       </section>
 
@@ -211,6 +207,7 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
                         </span>
                       </td>
                       <td className="small muted scan-queue-reason">
+                        {p.manual_reason && <p>Manual entry: {p.manual_reason}</p>}
                         {p.error_message === 'Attendance only recorded on the event date'
                           ? 'Scan and event dates differ (PHT). Confirm the event date with an admin before replaying.'
                           : p.error_message || '—'}

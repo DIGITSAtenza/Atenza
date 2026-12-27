@@ -5,6 +5,7 @@ function toggleTheme() {
   const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
   root.dataset.theme = next
   try { localStorage.setItem('atenza-theme', next) } catch { /* Session only. */ }
+  window.dispatchEvent(new Event('atenza:theme'))
 }
 
 export default function ThemeToggle() {

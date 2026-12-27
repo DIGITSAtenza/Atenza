@@ -1,0 +1,36 @@
+# Campus workspaces — staging guide
+
+Use the **staging** Supabase project `dvnsnsfcltfoysfslxnu` and synthetic records only. The migrations are manual. Verify that 025 through 028 have been applied, including the finance ledger. In the staging SQL editor, run the following files from `frontend/supabase/migrations` in order, one at a time. Stop if a step fails.
+
+1. `029_station_verification.sql` adds attendance mode, actual completion time and scanner metadata. It checks the existing `record_scan` definition before updating it. Fast mode is the default. Manual reasons use the existing note parameter; administrator review notes remain separate.
+2. `030_attendance_cases.sql` adds private case histories and evidence, the review RPC, and a hold on new sanctions during review. For events completed before migration, deadlines use the event date. Administrators can reopen the window with a reason.
+3. `031_review_clearance.sql` requires 028. It blocks journal paper releases for the affected student and semester while a case or reconciliation is pending. The ledger's financial eligibility indicator describes finances only.
+4. `032_attendance_stations.sql` adds station names, reports, locks and device incident notifications. Refresh operator devices after migration or a change of event mode.
+
+## What to try
+
+```mermaid
+flowchart LR
+  E[Events] --> ID[My ID]
+  ID --> S[Scan attendance]
+  S -->|Fast| Q[Local queue]
+  S -->|Verification| C{Confirmed in 15 seconds?}
+  C -->|Yes| Q
+  C -->|No| D[Discard]
+  Q --> R[record_scan]
+  R --> H[Attendance history]
+  H --> A[Review request]
+  A --> B[Decision and audit history]
+```
+
+- Student: open an event, enlarge My ID, and download the image. Only the event and date appear beside the code. A legacy QR still encodes identifying details. Check two simultaneous events and an expired link.
+- Officer: select the event and AM/PM session. Try a manual entry with a reason. In verification mode, let the prompt expire and check that nothing is recorded. Confirm the next entry. Verify the full three-second cooldown. Disconnect, record a scan and try signing out. Keep the same browser and account to replay it.
+- Event manager: configure named stations from event details. Use a second synthetic officer account to test lock/unlock, including reconnect. Reports refresh every 15 seconds. The pending count is device-wide for that officer and organization. Remote locks are client station controls, not account revocation.
+- Student: open a completed event within seven calendar days and submit a correction with up to three private JPG, PNG or PDF files, 5 MB each. Test upload limits on the actual staging gateway. Review due dates count weekdays. Verify other students cannot see the evidence.
+- Secretary: add a private recommendation. President, VP or organization administrator: decide with a reason. An appeal must be made within three calendar days and decided by a different reviewer. Check a mismatch report from the scanner's history. Approval changes the overall classification; the original scan times remain intact.
+- Finance: verify that an affected release is held, unrelated payments still work and only finance roles can log a reconciliation outcome. Use the existing approved ledger workflow for any money movement. Closing a review case does not itself refund, waive or credit money.
+- Settings: check Profile, Photo, Security and Appearance (System, Light, Dark). Check Administration and Management center at a narrow width and with keyboard navigation.
+
+## Remaining work before release
+
+This staging branch does not complete every design decision. The seven-day offline personal ID cache, revocable tokens, device registration and three-session limit, device-authenticated unlock, inactivity locks, formal station handover and end-of-shift reports, emergency delivery overrides, automatic reviewer reminders, and full financial reconciliation integration remain separate work. The student download is not a revocable device cache. Station status is only as recent as the last report. Verify real camera behavior, private file delivery, offline replay and role isolation on staging before any release decision.

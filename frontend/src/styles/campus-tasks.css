@@ -1,0 +1,124 @@
+/* Wide workspaces use the right rail's space for rosters and transactions. */
+@media (min-width: 1025px) {
+  .campus-workspace[data-wide=true] { grid-template-columns: minmax(238px, 1fr) minmax(0, 3.75fr); }
+  .campus-workspace[data-wide=true] .campus-right { display: none; }
+}
+.campus-main {
+  --surface: var(--campus-paper, white);
+  font-size: .9375rem;
+  color: var(--campus-ink);
+}
+.campus-main h1 { font-size: clamp(1.5rem, 2vw, 1.75rem); }
+.campus-main :is(.btn,.close,.year-tab) { min-height: 44px; }
+.campus-main .close { min-width: 44px; }
+.case-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.case-list .home-event { border-top: 1px solid var(--campus-line); padding-top: 14px; }
+.case-list a { min-height: 44px; padding: 10px 0; }
+.case-list > button { justify-self: start; }
+.campus-scan .scan-item { flex-wrap: wrap; gap: 8px; }
+.campus-scan .station-mode { color: var(--campus-sub); font-weight: 650; margin-bottom: 12px; }
+.campus-main :is(.header-actions,.section-header,.admin-header-actions) { max-width: 100%; flex-wrap: wrap; }
+.campus-main :is(.header-actions,.section-header,.admin-header-actions,.form-row,.task-heading) > * { min-width: 0; max-width: 100%; }
+.campus-main :is(.badge,.status-badge,.btn) { white-space: normal; overflow-wrap: anywhere; }
+.campus-task, .campus-main .ledger.campus-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  min-width: 0;
+}
+.campus-task > *, .campus-task .settings-card { min-width: 0; margin-block: 0; }
+.task-heading, .charge-total, .id-person, .task-tabs, .theme-options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.task-heading, .charge-total { justify-content: space-between; }
+.task-heading a:not(.btn), .task-tabs a { font-weight: 700; padding-block: 11px; }
+.task-paper, .campus-task > :is(.events-section,.recent-scans,.scan-card,.admin-section,.settings-card) {
+  background: var(--campus-paper);
+  color: var(--campus-ink);
+  border: 1px solid var(--campus-line);
+  border-radius: 16px;
+  box-shadow: var(--campus-shadow);
+  padding: clamp(16px, 2vw, 24px);
+}
+.task-tabs, .ledger.campus-task nav.task-tabs { gap: 4px 16px; border-bottom: 1px solid var(--campus-line); margin: 0; }
+.task-tabs :is(a,button) { min-height: 44px; font-size: .875rem; font-weight: 650; color: var(--campus-sub); border-bottom: 3px solid transparent; }
+.task-tabs :is([aria-current=page],[aria-pressed=true],:hover) { color: var(--campus-accent); border-color: currentColor; }
+.campus-task details.task-paper { padding-block: 6px; }
+.campus-task summary { padding-block: 11px; font-weight: 700; min-height: 44px; cursor: pointer; }
+.campus-task summary::marker { color: var(--campus-accent); }
+.campus-task details[open].task-paper { padding-bottom: 18px; }
+.campus-task details[open] > summary { margin-bottom: 10px; }
+.campus-main .campus-settings .settings-grid { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.campus-settings [hidden] { display: none; }
+.theme-options { margin-top: 16px; gap: 8px; }
+.theme-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--campus-line);
+  border-radius: 12px;
+  text-transform: capitalize;
+  flex: 1;
+}
+.theme-options [aria-pressed=true] { background: var(--campus-wash); color: var(--campus-accent); border-color: currentColor; font-weight: 750; }
+.campus-id { max-width: 540px; }
+.campus-id .task-paper > * + * { margin-top: 12px; }
+.id-person { flex-wrap: nowrap; border-bottom: 1px solid var(--campus-line); padding-bottom: 16px; }
+.id-person .campus-avatar { width: 64px; height: 64px; font-size: 1.25rem; }
+.id-person p, .id-code p { color: var(--campus-sub); font-size: .875rem; margin-top: 4px; }
+.id-verified,.id-code button span { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; color: var(--campus-accent); font-weight: 700; }
+.id-code, .id-expanded { text-align: center; }
+.id-code button:not(.btn) { display: block; margin: auto auto 12px; max-width: 100%; }
+.id-code img, .id-expanded img { display: block; border-radius: 12px; width: min(246px, 100%); margin: 8px auto; }
+.id-expanded img { width: min(100%, 60dvh, 520px); }
+.id-code .btn { margin: 16px 0 8px; }
+.id-code small { display: block; }
+.campus-main .id-expanded { width: min(560px, 100%); }
+.campus-main .id-expanded h2 { flex: 1; text-align: left; }
+.campus-scan .scan-mode { gap: 10px; padding-block: 12px; }
+.station-control { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin-bottom:16px; }
+.station-control label { flex:1 1 150px; margin:0; }
+.campus-scan .scan-mode [role=status] { font-size: .875rem; }
+.campus-scan .scan-actions .btn-primary { flex: 1; }
+.campus-scan .scan-controls { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+.campus-scan .scan-controls > * { min-width: 0; }
+.campus-scan .manual-entry h2 { margin-bottom: 12px; }
+.campus-scan .scan-countdown { font-variant-numeric: tabular-nums; }
+.campus-reviews .task-paper p { margin-top: 8px; }
+.campus-finance .admin-section > * + * { margin-top: 12px; }
+.campus-finance :is([role=status],[role=alert]):empty { display: none; }
+.campus-finance .charge-total { border-block: 1px solid var(--campus-line); padding-block: 14px; }
+.charge-total strong { font-size: 1.625rem; font-variant-numeric: tabular-nums; }
+.campus-main .ledger.campus-finance header { background: none; padding: 0; border: 0; box-shadow: none; }
+.campus-main .ledger.campus-finance > button { justify-self: start; }
+.campus-main .ledger.campus-finance button { min-height: 44px; margin: 0; max-width: 100%; }
+.campus-main .ledger.campus-finance button:is([aria-pressed=true],[type=submit]) { color: var(--campus-on-strong); background: var(--campus-strong); }
+.campus-main .ledger.campus-finance fieldset nav { margin-top: 0; }
+.campus-management .admin-header-actions { display: flex; gap: 8px; }
+.campus-management :is(.admin-stats,.stats-grid,.quick-link-grid,.action-grid) { grid-template-columns: repeat(auto-fit,minmax(min(100%, 180px),1fr)); margin: 0; }
+.campus-management :is(.admin-stat-card,.stat-card,.action-card,.quick-link,.event-card) { border: none; box-shadow: none; padding: 10px; background: var(--campus-subtle); }
+.campus-management .table-responsive { max-width: 100%; }
+.campus-management .admin-table td { overflow-wrap: normal; }
+.campus-inbox article { padding-block: 16px; border-top: 1px solid var(--campus-line); }
+.campus-inbox article p { white-space: pre-wrap; margin: 6px 0; }
+.campus-inbox .task-heading strong { flex: 1 1 180px; }
+@media (max-width: 540px) {
+  .campus-scan .scan-controls { grid-template-columns: minmax(0,1fr); }
+  .campus-task .task-tabs { gap: 4px 10px; }
+  .campus-task .task-tabs :is(button,a) { font-size: .8125rem; }
+  .campus-task .header-actions > .btn { flex: 1 1 auto; }
+  .campus-task .form-row > * { flex-basis: auto; }
+}
+@media print {
+  .campus-header, .campus-left, .campus-right, .campus-shell-footer, .campus-status { display: none; }
+  .campus-workspace { display: block; width: 100%; padding: 0; }
+}

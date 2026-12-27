@@ -6,6 +6,7 @@
 @import './styles/theme.css';
 @import './styles/motion.css';
 @import './styles/campus-shell.css';
+@import './styles/campus-tasks.css';
 
 @theme {
   --color-page:#f8f7f5;

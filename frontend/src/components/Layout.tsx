@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import Modal from './Modal'
+import { listPendingScans } from '../lib/offline'
+import { useScanSync } from '../context/ScanSync'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -50,10 +53,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const { replay, syncing, canSend } = useScanSync()
+  const [logoutCount, setLogoutCount] = useState<number | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
   const [muted, setMuted] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true
+    if (typeof window === 'undefined') {return true}
     return window.localStorage.getItem(BGM_KEY) !== 'false'
   })
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
@@ -67,7 +72,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   // Spread periodic requests out after a group signs in at the same time.
   useEffect(() => {
     setUnread(0)
-    if (!profile) return
+    if (!profile) {return}
     const pid = profile.id
     const orgId = profile.org_id
     let active = true
@@ -78,12 +83,12 @@ export default function Layout({ children }: { children: ReactNode }) {
     let timer: number | undefined
     function schedule() {
       window.clearTimeout(timer)
-      if (!active || document.hidden || !navigator.onLine || busy) return
+      if (!active || document.hidden || !navigator.onLine || busy) {return}
       const delay = Math.max(0, badge.checked + 60_000 - Date.now())
       timer = window.setTimeout(count, delay + (badge.checked ? Math.random() * 5000 : 0))
     }
     async function count() {
-      if (!active || document.hidden || !navigator.onLine || busy) return
+      if (!active || document.hidden || !navigator.onLine || busy) {return}
       busy = true
       const checked = Date.now()
       try {
@@ -132,7 +137,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         rows = cached.rows
       } else {
         const { data, error } = await supabase.rpc('list_my_organizations')
-        if (!active || error || !Array.isArray(data)) return
+        if (!active || error || !Array.isArray(data)) {return}
         rows = data as OrgOption[]
         organizationLists.set(profile, { rows, expires: Date.now() + 60_000 })
       }
@@ -146,7 +151,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   function showToast(message: string, kind: 'error' | 'info' = 'info') {
     const region = document.getElementById('drawer-status') ?? document.getElementById('toastRegion')
-    if (!region) return
+    if (!region) {return}
     const node = document.createElement('div')
     node.className = `campus-toast campus-toast--${kind}`
     node.textContent = message
@@ -155,7 +160,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   async function switchOrg(orgId: number) {
-    if (orgId === currentOrgId) return
+    if (orgId === currentOrgId) {return}
     setSwitchingOrg(true)
     const { error } = await supabase.rpc('switch_org', { p_org_id: orgId })
     if (error) {
@@ -180,7 +185,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [location.key])
 
   useEffect(() => {
-    if (!accountOpen) return
+    if (!accountOpen) {return}
     accountMenuRef.current?.querySelector('a')?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -191,7 +196,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     const dismissOutside = (event: Event) => {
       const target = event.target as Node
       if (!accountMenuRef.current?.contains(target) &&
-        !accountTriggerRef.current?.contains(target)) setAccountOpen(false)
+        !accountTriggerRef.current?.contains(target)) {setAccountOpen(false)}
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', dismissOutside)
@@ -225,7 +230,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-    if (standalone) return
+    if (standalone) {return}
     setIsIos(ios)
     function onPrompt(event: Event) {
       event.preventDefault()
@@ -239,21 +244,21 @@ export default function Layout({ children }: { children: ReactNode }) {
   // -- background music: muted by default, opt-in from the menu
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio) {return}
     audio.volume = 0.15
     audio.loop = true
     audio.muted = muted
     function start() {
       const el = audioRef.current
-      if (!el || startedRef.current) return
+      if (!el || startedRef.current) {return}
       startedRef.current = true
-      if (!el.muted) el.play().catch(() => undefined)
+      if (!el.muted) {el.play().catch(() => undefined)}
     }
     function pauseWhenHidden() {
       const el = audioRef.current
-      if (!el) return
-      if (document.hidden) el.pause()
-      else if (!el.muted) el.play().catch(() => undefined)
+      if (!el) {return}
+      if (document.hidden) {el.pause()}
+      else if (!el.muted) {el.play().catch(() => undefined)}
     }
     document.addEventListener('pointerdown', start, { once: true })
     document.addEventListener('keydown', start, { once: true })
@@ -270,7 +275,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     setMuted(next)
     localStorage.setItem(BGM_KEY, String(next))
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio) {return}
     audio.muted = next
     if (!next) {
       startedRef.current = true
@@ -285,10 +290,17 @@ export default function Layout({ children }: { children: ReactNode }) {
       setInstallEvent(null)
       return
     }
-    if (isIos) showToast('In Safari, tap Share, then Add to Home Screen.')
+    if (isIos) {showToast('In Safari, tap Share, then Add to Home Screen.')}
   }
 
-  async function logout() {
+  async function logout(preserve = false) {
+    if (scanner && !preserve) {
+      try {
+        const remaining = await listPendingScans(scanner.id, scanner.org_id, scanner.auth_user_id)
+        if (remaining.length) { setLogoutCount(remaining.length); return }
+      } catch { setLogoutCount(-1); return }
+    }
+    setLogoutCount(null)
     const error = await signOut()
     if (error) {
       showToast('Could not sign out right now. Check your connection and try again.', 'error')
@@ -318,13 +330,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   })
 
   // One destination registry owns every signed-in route, so exactly one tab is active.
-  const tabs: Array<{
+  const tabs: {
     label: string
     to: string
     Icon: typeof House
     qr?: boolean
     owns: string[]
-  }> = [
+  }[] = [
     { label: 'Home', to: '/', Icon: House, owns: ['/', '/notifications', '/announcements'] },
     { label: 'Events', to: '/events', Icon: CalendarDays, owns: ['/events', '/archive'] },
     { label: 'QR', to: '/my-qr', Icon: QrCode, qr: true, owns: ['/my-qr', '/generate-qr', '/scan', '/offline'] },
@@ -352,7 +364,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="campus-rule" />
       <h2>Personal</h2>
       {canCreateEvents(profile, roles) && <Link to="/events" state={{ createEvent: true }} className="campus-navlink"><Plus />Create event</Link>}
-      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My QR code</NavLink>
+      <NavLink to="/my-qr" className="campus-navlink"><QrCode />My ID</NavLink>
       <NavLink to="/announcements" className="campus-navlink"><Megaphone />Announcements</NavLink>
       {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
       <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
@@ -361,7 +373,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="campus-rule" />
           <h2>Scanning</h2>
           <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan attendance</NavLink>
-          <NavLink to="/offline#reviews" className="campus-navlink"><ClipboardCheck />Scan reviews</NavLink>
+          <NavLink to="/offline" className="campus-navlink"><ClipboardCheck />Sync &amp; reviews</NavLink>
         </>
       )}
       {(isOfficer || canAccessAdmin || superAdmin) && (
@@ -369,10 +381,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="campus-rule" />
           <details>
           <summary>Management</summary>
-          {isOfficer && <NavLink to="/officer" className="campus-navlink"><UserRoundCog />Officer hub</NavLink>}
+          {isOfficer && <NavLink to="/officer" className="campus-navlink"><UserRoundCog />Management center</NavLink>}
           {isOfficer && <NavLink to="/analytics" className="campus-navlink"><ChartNoAxesCombined />Analytics</NavLink>}
           {isOfficer && <NavLink to="/archive" className="campus-navlink"><Archive />Archive</NavLink>}
-          {canAccessAdmin && <NavLink to="/admin" className="campus-navlink"><ShieldCheck />Admin</NavLink>}
+          {canAccessAdmin && <NavLink to="/admin" className="campus-navlink"><ShieldCheck />Administration</NavLink>}
           {superAdmin && <NavLink to="/super-admin" className="campus-navlink"><Building2 />Super Admin</NavLink>}
           </details>
         </>
@@ -442,7 +454,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               const active = activeTab === tab.label
               const qrChoice = !!tab.qr && canScan
               const content = <><span><Icon /></span>{tab.label}</>
-              if (qrChoice || tab.Icon === Menu) return (
+              if (qrChoice || tab.Icon === Menu) {return (
                 <button key={tab.label} type="button" aria-haspopup="dialog"
                   aria-expanded={qrChoice ? qrChoiceOpen : drawerOpen}
                   aria-current={active ? 'page' : undefined}
@@ -450,12 +462,12 @@ export default function Layout({ children }: { children: ReactNode }) {
                   onClick={() => qrChoice ? setQrChoiceOpen(true) : setDrawerOpen(true)}>
                   {content}
                 </button>
-              )
+              )}
               return (
                 <Link
                   key={tab.label}
                   to={tab.to}
-                  title={tab.qr ? 'My QR code' : tab.label}
+                  title={tab.qr ? 'My ID' : tab.label}
                   aria-current={active ? 'page' : undefined}
                   className={tab.qr ? 'qr-tab' : undefined}
                 >
@@ -507,7 +519,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className="campus-workspace">
+      <div className="campus-workspace" data-wide={/^\/(admin|super-admin|analytics|archive|offline|officer|finance|bulk-import)(\/|$)/.test(pathname)}>
         <aside className="campus-left" aria-label="Shortcuts">{rail}</aside>
         <main id="main" tabIndex={-1} className="campus-main">
           {children}
@@ -521,7 +533,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/announcements" className="campus-event">
               <Megaphone />
-              <span><b>Announcements</b><small>Official updates from DIGITS</small></span>
+              <span><b>Announcements</b><small>Official updates from {currentOrgName || 'your organization'}</small></span>
             </Link>
             <Link to="/notifications" className="campus-event">
               <Bell />
@@ -531,7 +543,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </aside>
       </div>
 
-      <footer className="campus-shell-footer">© 2026 DIGITS Organization · QR Attendance System</footer>
+      <footer className="campus-shell-footer">© 2026 {currentOrgName || 'Atenza'} · QR Attendance System</footer>
 
       {drawerOpen && (
         <Modal id="campus-drawer" titleId="campus-drawer-title" dismiss={() => setDrawerOpen(false)}>
@@ -565,6 +577,22 @@ export default function Layout({ children }: { children: ReactNode }) {
         </Modal>
       )}
 
+      {logoutCount !== null && <Modal titleId="queue-logout" dismiss={() => setLogoutCount(null)}>
+        <div className="modal-content case-list">
+          <h2 id="queue-logout">{logoutCount < 0 ? 'Couldn’t check the offline queue' : `${logoutCount} scans still on this device`}</h2>
+          <p>Sign back in with this account on the same device to review or upload saved scans.</p>
+          <div className="modal-actions">
+            <button className="btn" onClick={() => setLogoutCount(null)}>Cancel</button>
+            <button className="btn" disabled={syncing} onClick={() => void logout(true)}>Sign out and keep scans</button>
+            <button className="btn btn-primary" disabled={!canSend || syncing} onClick={async () => {
+              await replay(true)
+              setLogoutCount(null)
+              setDrawerOpen(false)
+              navigate('/offline')
+            }}>Sync now</button>
+          </div>
+        </div>
+      </Modal>}
       <div className="campus-status">
       <div id="toastRegion" className="toast-region" aria-live="polite" aria-atomic="true" />
       {offline && (

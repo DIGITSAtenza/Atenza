@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, MapPin, QrCode } from 'lucide-react'
 import { tableWrap } from '../lib/ui'
+import { AttendanceCases } from '../components/AttendanceCases'
+import { StationMonitor } from '../components/AttendanceStations'
 import './campus-home.css'
 import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
@@ -30,7 +32,7 @@ const STATUS_OPTIONS = ['upcoming', 'active', 'completed', 'cancelled']
 
 function summaryBadgeClass(overall: string | null) {
   const sc = (overall ?? '').toLowerCase()
-  if (['present', 'late', 'incomplete', 'absent'].includes(sc)) return `status-${sc}`
+  if (['present', 'late', 'incomplete', 'absent'].includes(sc)) {return `status-${sc}`}
   return 'status-upcoming'
 }
 
@@ -44,12 +46,12 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+  return value.replaceAll(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 }
 
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>()
-  const { profile, roles } = useAuth()
+  const { profile, roles, scanner } = useAuth()
   const navigate = useNavigate()
   const canEditStatus = canCreateEvents(profile, roles)
   const officer = canUseOfficerTools(profile, roles)
@@ -62,11 +64,12 @@ export default function EventDetailPage() {
   const [users, setUsers] = useState<StudentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
   const [savingStatus, setSavingStatus] = useState(false)
+  const [savingMode, setSavingMode] = useState(false)
   const [confirmedStatus, setConfirmedStatus] = useState('')
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    if (!eventId || !profile) return
+    if (!eventId || !profile) {return}
     let active = true
     setLoadError(false)
     setEvent(null)
@@ -82,9 +85,9 @@ export default function EventDetailPage() {
       .eq('event_id', eventId)
       .maybeSingle()
       .then(({ data, error: e }) => {
-        if (!active) return
-        if (e || !data) setLoadError(true)
-        else setEvent(data)
+        if (!active) {return}
+        if (e || !data) {setLoadError(true)}
+        else {setEvent(data)}
       })
 
     const scans = supabase
@@ -92,14 +95,14 @@ export default function EventDetailPage() {
       .select('*')
       .eq('org_id', profile.org_id)
       .eq('event_id', eventId)
-    if (!officer) scans.eq('student_id', profile.student_id)
-    else if (!canEditStatus) scans.eq('scanned_by', profile.id)
+    if (!officer) {scans.eq('student_id', profile.student_id)}
+    else if (!canEditStatus) {scans.eq('scanned_by', profile.id)}
     void scans
       .order('scan_time', { ascending: true })
       .then(({ data, error: e }) => {
-        if (!active) return
-        if (e) setLoadError(true)
-        else setRecords(data ?? [])
+        if (!active) {return}
+        if (e) {setLoadError(true)}
+        else {setRecords(data ?? [])}
       })
 
     const summary = supabase
@@ -107,9 +110,9 @@ export default function EventDetailPage() {
       .select('*')
       .eq('org_id', profile.org_id)
       .eq('event_id', eventId)
-    if (!officer) summary.eq('student_id', profile.student_id)
+    if (!officer) {summary.eq('student_id', profile.student_id)}
     void summary.then(async ({ data, error: e }) => {
-        if (!active) return
+        if (!active) {return}
         if (e) {
           setLoadError(true)
           return
@@ -122,7 +125,7 @@ export default function EventDetailPage() {
             .select('student_id, last_name, first_name, section')
             .eq('org_id', profile.org_id)
             .in('student_id', ids)
-          if (active) setUsers(us ?? [])
+          if (active) {setUsers(us ?? [])}
         }
       })
     return () => { active = false }
@@ -130,7 +133,7 @@ export default function EventDetailPage() {
 
   const userByStudentId = useMemo(() => {
     const map = new Map<string, StudentInfo>()
-    for (const u of users) map.set(u.student_id, u)
+    for (const u of users) {map.set(u.student_id, u)}
     return map
   }, [users])
 
@@ -140,7 +143,7 @@ export default function EventDetailPage() {
   }
 
   function exportCsv() {
-    if (!summaries) return
+    if (!summaries) {return}
     const rows = [
       ['Student ID', 'Name', 'Section', 'AM', 'AM in', 'AM out', 'PM', 'PM in', 'PM out', 'Overall'],
       ...summaries.map((s) => [
@@ -156,12 +159,12 @@ export default function EventDetailPage() {
         s.overall_status ?? '',
       ]),
     ]
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const csv = rows.map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(',')).join('\n')
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${eventId}_attendance.csv`)
   }
 
   function exportPdf() {
-    if (!summaries) return
+    if (!summaries) {return}
     const win = window.open('', '_blank')
     if (!win) {
       setError('Allow pop-ups to open the printable report.')
@@ -190,25 +193,35 @@ export default function EventDetailPage() {
   }
 
   async function setStatus(status: string) {
-    if (!eventId || savingStatus) return
+    if (!eventId || savingStatus) {return}
     setSavingStatus(true)
     setConfirmedStatus('')
     setError(null)
     const problem = await saveEventStatus(eventId, status)
     setSavingStatus(false)
-    if (problem) return setError(problem)
+    if (problem) {return setError(problem)}
     setEvent(prev => prev?.event_id === eventId ? { ...prev, status } : prev)
     setConfirmedStatus(`Server confirmed: ${eventId} is ${status}.`)
   }
 
+  async function changeMode(verify: boolean) {
+    if (!eventId || !profile || !canEditStatus || savingMode) {return}
+    setSavingMode(true)
+    const result = await supabase.rpc('set_event_verification', { p_org: profile.org_id, p_event: eventId, p_verify: verify })
+    setSavingMode(false)
+    if (result.error) {return setError('Couldn’t change verification. Refresh the event and try again.')}
+    setError(null)
+    setEvent(prev => prev?.event_id === eventId ? { ...prev, verify_identity: verify } : prev)
+  }
+
   async function deleteEvent() {
-    if (!eventId) return
-    if (!window.confirm(`Permanently delete "${event?.event_name ?? eventId}" and ALL its attendance records?\n\nThis cannot be undone.`)) return
+    if (!eventId) {return}
+    if (!window.confirm(`Permanently delete "${event?.event_name ?? eventId}" and ALL its attendance records?\n\nThis cannot be undone.`)) {return}
     setDeleting(true)
     setError(null)
     const { error: e } = await supabase.rpc('delete_event', { p_event_id: eventId })
     setDeleting(false)
-    if (e) setError(e.message)
+    if (e) {setError(e.message)}
     else {
       invalidateStudentEvents()
       navigate('/archive')
@@ -219,7 +232,7 @@ export default function EventDetailPage() {
     {event ? 'Some attendance records could not be loaded.' : 'This event is unavailable.'}
     <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button>
   </div>
-  if (!event) return loadError ? <><Link to={back}>Back to events</Link>{recovery}</> : <p role="status">Loading event…</p>
+  if (!event) {return loadError ? <><Link to={back}>Back to events</Link>{recovery}</> : <p role="status">Loading event…</p>}
 
   return (
     <div className="campus-home campus-events">
@@ -242,6 +255,13 @@ export default function EventDetailPage() {
       {canEditStatus && (
         <details className="home-paper">
           <summary>Manage event</summary>
+          {typeof event.verify_identity === 'boolean' && <label>Attendance mode
+            <select disabled={savingMode || deleting} value={event.verify_identity ? 'verify' : 'fast'} onChange={e => void changeMode(e.target.value === 'verify')}>
+              <option value="fast">Fast · record on scan</option>
+              <option value="verify">Verification · confirm each ID</option>
+            </select>
+            <small>Ask active stations to refresh after a change. Unconfirmed scans cannot sync in verification mode.</small>
+          </label>}
           <div className="form-row" style={{ maxWidth: 320 }}>
             <label htmlFor="event-status">Status</label>
             <select
@@ -262,6 +282,7 @@ export default function EventDetailPage() {
         </details>
       )}
 
+      {scanner && event.station_names && <StationMonitor key={event.event_id} event={event.event_id} org={scanner.org_id} names={event.station_names} manage={canEditStatus} />}
       <section className="home-paper" aria-label="Session windows">
         <div className="home-row"><h2>Session times</h2><small>Philippine time</small></div>
         <div className="session-windows">
@@ -354,6 +375,8 @@ export default function EventDetailPage() {
         )}
       </section>
 
+      {typeof event.verify_identity === 'boolean' && <AttendanceCases key={`${event.event_id}:${attempt}:${profile?.id}:${event.status}`}
+        event={event.event_id} completed={event.status === 'completed'} refresh={() => setAttempt(n => n + 1)} />}
       <section className="home-paper" aria-label="Scan history">
         <div className="section-header">
           <h2>{canEditStatus ? 'Scan history' : officer ? 'Scans I recorded' : 'My scans'}</h2>

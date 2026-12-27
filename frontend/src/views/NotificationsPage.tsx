@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import type { Notification } from '../lib/types'
+import { manilaTimestamp } from '../lib/attendanceDate'
 
 export default function NotificationsPage() {
   const { profile } = useAuth()
@@ -35,10 +36,9 @@ export default function NotificationsPage() {
   const unread = (items ?? []).filter((n) => !n.is_read).length
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <section className="welcome-section">
+    <div className="campus-task campus-inbox">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Inbox</div>
           <h1>Notifications</h1>
           <p className="welcome-sub">Announcement and attendance updates</p>
         </div>
@@ -46,7 +46,7 @@ export default function NotificationsPage() {
           <button className="btn btn-ghost" type="button" onClick={() => void markAllRead()} disabled={unread === 0}>
             Mark all read
           </button>
-          <Link to="/announcements" className="btn btn-primary">📢 Announcements</Link>
+          <Link to="/announcements" className="btn btn-primary">Announcements</Link>
         </div>
       </section>
 
@@ -62,28 +62,20 @@ export default function NotificationsPage() {
             <p className="small muted">Loading…</p>
           ) : items.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-state-icon">🔕</div>
               <p>No notifications yet.</p>
             </div>
           ) : (
             items.map((n) => (
-              <div
-                key={n.id}
-                style={{
-                  padding: '10px 12px',
-                  border: `1px solid ${n.is_read ? 'var(--border)' : 'var(--gold-border)'}`,
-                  borderRadius: 10,
-                  background: n.is_read ? 'white' : 'var(--gold-soft)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                  <strong style={{ fontSize: 13 }}>
+              <article key={n.id}>
+                <div className="task-heading">
+                  {!n.is_read && <span className="badge badge-warning">Unread</span>}
+                  <strong>
                     {n.link ? <Link to={n.link} style={{ color: 'var(--maroon)' }}>{n.title}</Link> : n.title}
                   </strong>
-                  <span className="small muted">{n.created_at?.slice(0, 16) || ''}</span>
+                  <small>{manilaTimestamp(n.created_at)}</small>
                 </div>
                 {n.message && <p className="small muted" style={{ margin: '4px 0 0' }}>{n.message}</p>}
-              </div>
+              </article>
             ))
           )}
         </div>
