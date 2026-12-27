@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, CalendarDays, MapPin, QrCode } from 'lucide-react'
+import { tableWrap } from '../lib/ui'
+import './campus-home.css'
+import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
-import { manilaTimestamp } from '../lib/attendanceDate'
+import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
-import { canCreateEvents } from '../lib/types'
+import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
 interface StudentInfo {
   student_id: string
@@ -24,11 +28,9 @@ const SESSION_LABELS: Record<string, string> = {
 
 const STATUS_OPTIONS = ['upcoming', 'active', 'completed', 'cancelled']
 
-function summaryBadgeClass(overall: string | null, eventStatus: string | null | undefined) {
+function summaryBadgeClass(overall: string | null) {
   const sc = (overall ?? '').toLowerCase()
-  if (sc === 'present') return 'status-active'
-  if (sc === 'late' || sc === 'incomplete') return 'status-completed'
-  if (sc === 'absent') return `status-${eventStatus ?? 'upcoming'}`
+  if (['present', 'late', 'incomplete', 'absent'].includes(sc)) return `status-${sc}`
   return 'status-upcoming'
 }
 
@@ -50,6 +52,10 @@ export default function EventDetailPage() {
   const { profile, roles } = useAuth()
   const navigate = useNavigate()
   const canEditStatus = canCreateEvents(profile, roles)
+  const officer = canUseOfficerTools(profile, roles)
+  const back = `/events${useLocation().search}`
+  const [attempt, setAttempt] = useState(0)
+  const [loadError, setLoadError] = useState(false)
   const [event, setEvent] = useState<AttendanceEvent | null>(null)
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null)
   const [summaries, setSummaries] = useState<AttendanceSummary[] | null>(null)
@@ -60,47 +66,67 @@ export default function EventDetailPage() {
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    if (!eventId) return
-    supabase
+    if (!eventId || !profile) return
+    let active = true
+    setLoadError(false)
+    setEvent(null)
+    setRecords(null)
+    setSummaries(null)
+    setUsers([])
+    setError(null)
+    setConfirmedStatus('')
+    void supabase
       .from('events')
       .select('*')
+      .eq('org_id', profile.org_id)
       .eq('event_id', eventId)
       .maybeSingle()
       .then(({ data, error: e }) => {
-        if (e) setError(e.message)
+        if (!active) return
+        if (e || !data) setLoadError(true)
         else setEvent(data)
       })
 
-    supabase
+    const scans = supabase
       .from('attendance')
       .select('*')
+      .eq('org_id', profile.org_id)
       .eq('event_id', eventId)
+    if (!officer) scans.eq('student_id', profile.student_id)
+    else if (!canEditStatus) scans.eq('scanned_by', profile.id)
+    void scans
       .order('scan_time', { ascending: true })
       .then(({ data, error: e }) => {
-        if (e) setError(e.message)
+        if (!active) return
+        if (e) setLoadError(true)
         else setRecords(data ?? [])
       })
 
-    supabase
+    const summary = supabase
       .from('attendance_summary')
       .select('*')
+      .eq('org_id', profile.org_id)
       .eq('event_id', eventId)
-      .then(async ({ data, error: e }) => {
+    if (!officer) summary.eq('student_id', profile.student_id)
+    void summary.then(async ({ data, error: e }) => {
+        if (!active) return
         if (e) {
-          setError(e.message)
+          setLoadError(true)
           return
         }
         setSummaries(data ?? [])
         const ids = (data ?? []).map((s) => s.student_id)
-        if (ids.length > 0) {
+        if (officer && ids.length > 0) {
           const { data: us } = await supabase
             .from('users')
             .select('student_id, last_name, first_name, section')
+            .eq('org_id', profile.org_id)
             .in('student_id', ids)
-          setUsers(us ?? [])
+          if (active) setUsers(us ?? [])
         }
       })
-  }, [eventId])
+    return () => { active = false }
+  }, [eventId, profile, officer, canEditStatus, attempt])
 
   const userByStudentId = useMemo(() => {
     const map = new Map<string, StudentInfo>()
@@ -189,51 +215,33 @@ export default function EventDetailPage() {
     }
   }
 
-  if (error && !event) return <div className="flash-message flash-danger" role="alert">{error}</div>
-  if (!event) return <p className="small muted">Loading…</p>
+  const recovery = <div className="home-row" role="alert">
+    {event ? 'Some attendance records could not be loaded.' : 'This event is unavailable.'}
+    <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+  </div>
+  if (!event) return loadError ? <><Link to={back}>Back to events</Link>{recovery}</> : <p role="status">Loading event…</p>
 
   return (
-    <div className="officer-dashboard">
+    <div className="campus-home campus-events">
+      <Link to={back}><ArrowLeft /> Events</Link>
+      {loadError && recovery}
       {error && <div className="flash-message flash-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
 
-      <section className="dashboard-header">
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div className="kicker">Event Detail</div>
+      <section className="home-paper">
           <h1>{event.event_name}</h1>
-          <p className="welcome-text">
-            <span>📅 {event.event_date}</span>
-            <span style={{ opacity: 0.35 }}>•</span>
-            <span>📍 {event.venue || 'TBA'}</span>
-            <span style={{ opacity: 0.35 }}>•</span>
+          <p className="home-row home-meta"><CalendarDays />{event.event_date} · {event.event_id}</p>
+          <p className="home-row home-meta"><MapPin />{event.venue || 'Venue to be confirmed'}</p>
+          <div className="home-row">
             <span className={`status-badge status-${event.status ?? 'upcoming'}`}>{event.status ?? 'upcoming'}</span>
-          </p>
-          <div className="event-meta" style={{ marginTop: 8 }}>
-            {!!event.has_am_session && <span className="session-pill am">🌅 AM</span>}
-            {!!event.has_pm_session && <span className="session-pill pm">🌇 PM</span>}
-            <span className="small muted" style={{ marginLeft: 6 }}>{event.event_id}</span>
+            {event.event_date >= manilaDate() && !['completed', 'cancelled'].includes(event.status ?? '') &&
+              <Link className="btn btn-primary" to={`/my-qr?event_id=${encodeURIComponent(event.event_id)}`}><QrCode /> My ID</Link>}
           </div>
-        </div>
-        <div className="header-actions">
-          <Link to="/events" className="btn btn-ghost">← Back</Link>
-          <button type="button" className="btn btn-primary" onClick={exportCsv} disabled={!summaries?.length}>
-            ⬇ Excel
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={exportPdf} disabled={!summaries?.length}>
-            ⬇ PDF
-          </button>
-          {canEditStatus && (
-            <button type="button" className="btn btn-danger" onClick={() => void deleteEvent()} disabled={deleting}>
-              {deleting ? 'Deleting…' : '🗑 Delete Event'}
-            </button>
-          )}
-        </div>
+          {event.description && <p className="home-message">{event.description}</p>}
       </section>
 
       {canEditStatus && (
-        <section className="quick-actions" aria-label="Event status">
-          <div className="section-header">
-            <h2 className="section-title">Event status</h2>
-          </div>
+        <details className="home-paper">
+          <summary>Manage event</summary>
           <div className="form-row" style={{ maxWidth: 320 }}>
             <label htmlFor="event-status">Status</label>
             <select
@@ -248,27 +256,19 @@ export default function EventDetailPage() {
             </select>
           </div>
           <p role="status">{savingStatus ? 'Saving event status…' : confirmedStatus}</p>
-        </section>
+          <button type="button" className="btn btn-danger" onClick={() => void deleteEvent()} disabled={savingStatus || deleting}>
+            {deleting ? 'Deleting…' : 'Delete event'}
+          </button>
+        </details>
       )}
 
-      {event.description && (
-        <section className="quick-actions" aria-label="Event description">
-          <div className="section-header">
-            <h2 className="section-title">Description</h2>
-          </div>
-          <p className="muted" style={{ lineHeight: 1.6 }}>{event.description}</p>
-        </section>
-      )}
-
-      <section className="events-section" aria-label="Session windows">
-        <div className="section-header">
-          <h2>Session windows</h2>
-        </div>
-        <div className="events-list">
+      <section className="home-paper" aria-label="Session windows">
+        <div className="home-row"><h2>Session times</h2><small>Philippine time</small></div>
+        <div className="session-windows">
           {!!event.has_am_session && (
             <div className="event-card">
               <div className="event-info">
-                <h3>🌅 AM Session</h3>
+                <h3>Morning</h3>
                 <p>
                   <span>In: <strong>{event.am_timein_start || '—'}</strong> → cutoff <strong>{event.am_timein_cutoff || '—'}</strong></span>
                 </p>
@@ -281,7 +281,7 @@ export default function EventDetailPage() {
           {!!event.has_pm_session && (
             <div className="event-card">
               <div className="event-info">
-                <h3>🌇 PM Session</h3>
+                <h3>Afternoon</h3>
                 <p>
                   <span>In: <strong>{event.pm_timein_start || '—'}</strong> → cutoff <strong>{event.pm_timein_cutoff || '—'}</strong></span>
                 </p>
@@ -293,27 +293,29 @@ export default function EventDetailPage() {
           )}
           {!event.has_am_session && !event.has_pm_session && (
             <div className="empty-state">
-              <div className="empty-state-icon">⏱️</div>
               <p><strong>No sessions configured</strong><br />This event has no AM/PM windows.</p>
             </div>
           )}
         </div>
       </section>
 
-      <section className="events-section" aria-label="Attendance summary">
+      <section className="home-paper" aria-label="Attendance summary">
         <div className="section-header">
-          <h2>Attendance summary</h2>
-          <span className="badge badge-muted">{summaries?.length ?? 0} students</span>
+          <h2>{officer ? 'Attendance summary' : 'My attendance'}</h2>
+          {officer && summaries && <span className="badge badge-muted">{summaries.length} students</span>}
         </div>
-        {summaries === null ? (
+        {officer && <div className="header-actions">
+          <button className="btn" onClick={exportCsv} disabled={!summaries?.length}>Export CSV</button>
+          <button className="btn" onClick={exportPdf} disabled={!summaries?.length}>Print / PDF</button>
+        </div>}
+        {summaries === null ? loadError ? null : (
           <p className="small muted">Loading…</p>
         ) : summaries.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">📊</div>
             <p><strong>No recorded scans yet</strong><br />Scans will appear here after officers use the QR scanner.</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className={`${tableWrap} table-responsive`} role="region" aria-label="Attendance by session" tabIndex={0}>
             <table className="data-table" style={{ width: '100%', minWidth: 640 }}>
               <thead>
                 <tr>
@@ -331,8 +333,8 @@ export default function EventDetailPage() {
               <tbody>
                 {summaries.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.student_id} — {nameOf(s.student_id)}</td>
-                    <td>{userByStudentId.get(s.student_id)?.section || '-'}</td>
+                    <td>{s.student_id} — {officer ? nameOf(s.student_id) : profile?.first_name}</td>
+                    <td>{officer ? userByStudentId.get(s.student_id)?.section || '-' : profile?.section}</td>
                     <td>{s.am_status || '-'}</td>
                     <td>{manilaTimestamp(s.am_time_in)}</td>
                     <td>{manilaTimestamp(s.am_time_out)}</td>
@@ -340,7 +342,7 @@ export default function EventDetailPage() {
                     <td>{manilaTimestamp(s.pm_time_in)}</td>
                     <td>{manilaTimestamp(s.pm_time_out)}</td>
                     <td>
-                      <span className={`status-badge ${summaryBadgeClass(s.overall_status, event.status)}`}>
+                      <span className={`status-badge ${summaryBadgeClass(s.overall_status)}`}>
                         {s.overall_status || '-'}
                       </span>
                     </td>
@@ -352,20 +354,19 @@ export default function EventDetailPage() {
         )}
       </section>
 
-      <section className="events-section" aria-label="Raw scans">
+      <section className="home-paper" aria-label="Scan history">
         <div className="section-header">
-          <h2>Raw scans</h2>
-          <span className="badge badge-muted">{records?.length ?? 0} scans</span>
+          <h2>{canEditStatus ? 'Scan history' : officer ? 'Scans I recorded' : 'My scans'}</h2>
+          {records && <span className="badge badge-muted">{records.length} scans</span>}
         </div>
-        {records === null ? (
+        {records === null ? loadError ? null : (
           <p className="small muted">Loading…</p>
         ) : records.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">📭</div>
-            <p><strong>No scans</strong><br />This event has no attendance records yet.</p>
+            <p>No scans to show for this event.</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className={`${tableWrap} table-responsive`} role="region" aria-label="Individual scans" tabIndex={0}>
             <table className="data-table" style={{ width: '100%', minWidth: 520 }}>
               <thead>
                 <tr>

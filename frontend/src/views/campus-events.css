@@ -1,0 +1,44 @@
+.campus-events .home-row > select { width: auto; }
+.calendar-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+  border-top: 1px solid var(--campus-line);
+}
+.calendar-entry:last-child { padding-bottom: 0; }
+.campus-events .calendar-entry .calendar-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  flex: 1 1 290px;
+  min-width: 0;
+  color: var(--campus-ink);
+  font-size: 1rem;
+  text-decoration: none;
+}
+.calendar-link time { align-self: start; }
+.calendar-link span small { display: block; color: var(--campus-sub); font-weight: 500; margin-top: 3px; }
+.calendar-link small svg { width: 15px; height: 15px; }
+.calendar-link:hover span b { text-decoration: underline; color: var(--campus-accent); }
+.calendar-entry .home-row { flex: 1 0 auto; justify-content: flex-end; }
+.campus-events > a, .campus-events nav a { gap: 8px; justify-self: start; }
+.session-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); gap: 16px; }
+.session-windows .event-card {
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--campus-line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.campus-events .table-responsive { margin-top: 16px; }
+.campus-events .table-responsive td { overflow-wrap: normal; }
+.campus-events .home-row > * { min-width: 0; }
+@media (max-width: 540px) {
+  .calendar-entry .home-row { width: 100%; justify-content: space-between; }
+  .campus-events .home-filters { gap: 4px; justify-content: space-between; }
+  .campus-events .home-filters button { padding-inline: 3px; }
+}
