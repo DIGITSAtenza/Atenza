@@ -39,7 +39,7 @@ export default function LedgerPage({demo=false}:{demo?:boolean}) {
     if (demo || !org) { return }
     let active=true
     apiRequest<View>('/api/finance',{method:'POST',body:JSON.stringify({org})}).then(result=>{if(active){setView(result)}})
-      .catch(()=>{if(active){setError('Unable to load the staging ledger. Check migration 028 and refresh.')}})
+      .catch(()=>{if(active){setError('Couldn’t load payment records. Check your connection and refresh. If this continues, contact your treasurer.')}})
     return ()=>{active=false}
   },[org,demo])
   function switchTo(id:string) {
@@ -63,18 +63,23 @@ export default function LedgerPage({demo=false}:{demo?:boolean}) {
     } catch (error_) { setError(error_ instanceof Error?error_.message:'Unable to save. Refresh and check Activity.') }
     finally { setBusy(false) }
   }
-  return <main className="ledger">
+  const Container = demo ? 'main' : 'div'
+  return <Container className={demo ? 'ledger' : 'ledger campus-task campus-finance'}>
     <header className="admin-section no-print">
-      <div className="line"><h1>{demo?'Finance test desk':'Payments & clearance'}</h1><Link to={demo?'/finance/desk':'/finance/test'}>{demo?'Signed-in workspace':'Sample workspace'}</Link></div>
+      <div className="task-heading"><h1>{demo?'Finance test desk':'Finance'}</h1>{demo && <Link to="/finance/desk">Signed-in workspace</Link>}</div>
       {demo && view ? <>
         <p>Sample data only. Switch roles to continue a transaction. Reload to reset.</p>
         <label>Act as<select value={view.p.id} onChange={e=>switchTo(e.target.value)}>{sample.people.map(p=><option key={p.id} value={p.id}>{role(p)} · {p.name}</option>)}</select></label>
-      </> : <button type="button" className="btn btn-ghost" onClick={()=>window.location.reload()}>Refresh records</button>}
+      </> : <nav className="task-tabs" aria-label="Finance sections">
+        <Link to="/finance">My charges</Link>
+        <Link to="/finance/desk" aria-current="page">Payments &amp; clearance</Link>
+      </nav>}
     </header>
+    {!demo && <button type="button" className="btn btn-ghost no-print" disabled={busy} onClick={()=>window.location.reload()}>Refresh records</button>}
     {error && <p role="alert">{error}</p>}
     <div role="status">{busy?'Saving…':status}</div>
     {view && <fieldset disabled={busy}><Desk key={view.p.id} v={view} send={send} fail={setError} /></fieldset>}
-  </main>
+  </Container>
 }
 
 type Props={v:View;send:(commands:Command[])=>Promise<void>;fail:(message:string)=>void}

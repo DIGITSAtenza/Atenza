@@ -3,7 +3,7 @@ import type { Outcome, PendingScan } from '../../lib/offline'
 import type { ScannerIdentity } from '../../lib/scannerIdentity'
 import { coordinateReplay, enqueueScan, flushPendingScans, uploadScan } from '../../lib/offline'
 
-type Input = Pick<PendingScan, 'student_id' | 'event_id' | 'session_type' | 'scan_time'>
+type Input = Pick<PendingScan, 'student_id' | 'event_id' | 'session_type' | 'scan_time' | 'manual_reason' | 'identity_confirmed'>
 export type DeliveryResult = Outcome | { status: 'queued' | 'uncertain' }
 
 export function attendanceQueue(client: SupabaseClient, owner: ScannerIdentity, options: {

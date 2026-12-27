@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ReviewInbox } from '../components/AttendanceCases'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
@@ -7,12 +8,8 @@ import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate } from '../lib/attendanceDate'
 import { CalendarDays, CircleCheck, Users, ChartNoAxesCombined, Lock, ScanLine, Megaphone, Settings, ShieldCheck } from 'lucide-react'
-import {
-  canAccessAdminPanel,
-  canCreateEvents,
-  type AttendanceEvent,
-  type AttendanceRecord,
-} from '../lib/types'
+import { canAccessAdminPanel, canCreateEvents } from '../lib/types';
+import type { AttendanceEvent, AttendanceRecord } from '../lib/types';
 
 const DEFAULT_TIMES = {
   am_timein_start: '08:00',
@@ -92,14 +89,14 @@ async function downloadReport(report: SavedReport) {
     }
     // PostgREST returns bytea as `\x…` hex; fall back to base64 for older rows.
     let bytes: Uint8Array
-    if (raw.startsWith('\\x')) {
+    if (raw.startsWith(String.raw`\x`)) {
       const hex = raw.slice(2)
       bytes = new Uint8Array(hex.length / 2)
-      for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+      for (let i = 0; i < bytes.length; i += 1) {bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)}
     } else {
       const bin = atob(raw)
       bytes = new Uint8Array(bin.length)
-      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+      for (let i = 0; i < bin.length; i += 1) {bytes[i] = bin.charCodeAt(i)}
     }
     const url = URL.createObjectURL(
       new Blob([bytes.buffer as ArrayBuffer], { type: data.mime_type || 'application/octet-stream' })
@@ -121,8 +118,8 @@ async function downloadReport(report: SavedReport) {
         .eq('attendance_date', manilaDate()),
       supabase.from('report_exports').select('*').order('created_at', { ascending: false }).limit(10),
     ])
-    if (eventsRes.error) setFlash({ kind: 'err', text: eventsRes.error.message })
-    else setEvents((eventsRes.data ?? []) as AttendanceEvent[])
+    if (eventsRes.error) {setFlash({ kind: 'err', text: eventsRes.error.message })}
+    else {setEvents((eventsRes.data ?? []) as AttendanceEvent[])}
     setTodayAttendance(todayRes.count ?? 0)
     setSavedReports((reportsRes.data ?? []) as SavedReport[])
   }
@@ -142,7 +139,7 @@ async function downloadReport(report: SavedReport) {
   }
 
   function openEventForm() {
-    if (!form.event_date) setField('event_date', manilaDate())
+    if (!form.event_date) {setField('event_date', manilaDate())}
     setModalOpen(true)
   }
 
@@ -182,9 +179,9 @@ async function downloadReport(report: SavedReport) {
   }
 
   async function updateStatus(eventId: string, status: 'completed' | 'cancelled') {
-    if (!window.confirm(`Mark ${eventId} as ${status}?`)) return
+    if (!window.confirm(`Mark ${eventId} as ${status}?`)) {return}
     const error = await saveEventStatus(eventId, status)
-    if (error) await flashMsg('err', error)
+    if (error) {await flashMsg('err', error)}
     else {
       await flashMsg('ok', `Server confirmed: ${eventId} is ${status}.`)
       await load()
@@ -197,9 +194,9 @@ async function downloadReport(report: SavedReport) {
       .select('*')
       .order('student_name', { ascending: true })
       .limit(5000)
-    if (eventId) query = query.eq('event_id', eventId)
+    if (eventId) {query = query.eq('event_id', eventId)}
     const [{ data, error }, eventsRes] = await Promise.all([query, supabase.from('events').select('event_id,event_name')])
-    if (error) throw new Error(error.message)
+    if (error) {throw new Error(error.message)}
     const names = new Map(
       ((eventsRes.data ?? []) as { event_id: string; event_name: string }[]).map((row) => [row.event_id, row.event_name])
     )
@@ -226,7 +223,7 @@ async function downloadReport(report: SavedReport) {
             row.session_type,
             row.status,
           ]
-            .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+            .map((value) => `"${String(value).replaceAll('"', '""')}"`)
             .join(',')
         ),
       ].join('\n')
@@ -245,7 +242,7 @@ async function downloadReport(report: SavedReport) {
     try {
       const rows = await fetchRows(eventId)
       const win = window.open('', '_blank')
-      if (!win) throw new Error('Allow pop-ups to open the printable report.')
+      if (!win) {throw new Error('Allow pop-ups to open the printable report.')}
       const body = rows
         .map(
           (row) =>
@@ -275,10 +272,10 @@ async function downloadReport(report: SavedReport) {
   const sortedEvents = useMemo(() => events ?? [], [events])
 
   return (
-    <div className="officer-dashboard">
-      <section className="dashboard-header">
+    <div className="campus-task campus-management">
+      <section className="task-heading">
         <div>
-          <h1>Officer dashboard</h1>
+          <h1>Management center</h1>
           <p className="welcome-sub">
             <span>{profile?.student_id ?? '—'}</span>
             <span style={{ opacity: 0.35 }}>•</span>
@@ -288,10 +285,10 @@ async function downloadReport(report: SavedReport) {
         <div className="header-actions">
           {canCreate && (
             <button type="button" className="btn btn-primary btn-create-event" onClick={openEventForm}>
-              ＋ Create Event
+              Create event
             </button>
           )}
-          <Link to="/scan" className="btn btn-ghost"><ScanLine /> Scan QR</Link>
+          <Link to="/scan" className="btn btn-ghost"><ScanLine /> Scan attendance</Link>
         </div>
       </section>
 
@@ -301,6 +298,14 @@ async function downloadReport(report: SavedReport) {
         </div>
       )}
 
+      <ReviewInbox />
+      <nav className="task-tabs" aria-label="Management">
+        <Link to="/events">Events</Link><Link to="/offline">Sync &amp; reviews</Link>
+        {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance">Finance</Link>}
+        <Link to="/analytics">Analytics</Link>
+        {fullAccess && <Link to="/admin">Administration</Link>}
+      </nav>
+      <details className="task-paper"><summary>Overview · {todayAttendance} attendance records today</summary>
       <section className="stats-grid" aria-label="Officer statistics">
         <div className="stat-card">
           <div className="stat-icon"><CalendarDays /></div>
@@ -334,15 +339,12 @@ async function downloadReport(report: SavedReport) {
         </div>
       </section>
 
-      <section className="quick-actions" aria-label="Officer quick actions">
-        <div className="section-header">
-          <h2 className="section-title">Quick actions</h2>
-          <span className="small muted">Officer tools</span>
-        </div>
+      </details>
+      <details className="task-paper"><summary>Officer tools</summary>
         <div className="action-grid">
           <Link to="/scan" className="action-card">
             <span className="action-icon"><ScanLine /></span>
-            <span className="action-label">Scan QR</span>
+            <span className="action-label">Scan attendance</span>
             <span className="small muted">AM / PM sessions</span>
           </Link>
           {fullAccess && (
@@ -362,7 +364,7 @@ async function downloadReport(report: SavedReport) {
           {fullAccess && (
             <Link to="/admin" className="action-card">
               <span className="action-icon"><ShieldCheck /></span>
-              <span className="action-label">Admin Panel</span>
+              <span className="action-label">Administration</span>
               <span className="small muted">Users &amp; verification</span>
             </Link>
           )}
@@ -372,7 +374,7 @@ async function downloadReport(report: SavedReport) {
             <span className="small muted">Profile &amp; password</span>
           </Link>
         </div>
-      </section>
+      </details>
 
       <section className="events-section" aria-label="Upcoming events">
         <div className="section-header">
@@ -388,16 +390,16 @@ async function downloadReport(report: SavedReport) {
                 <div className="event-info">
                   <h3 title={event.event_name}>{event.event_name}</h3>
                   <p>
-                    <span>📅 {event.event_date}</span>
+                    <span>{event.event_date}</span>
                     <span style={{ opacity: 0.35 }}>•</span>
-                    <span>📍 {event.venue || 'TBA'}</span>
+                    <span>{event.venue || 'Venue to be confirmed'}</span>
                   </p>
                   <div className="event-meta">
                     <span className={`status-badge status-${(event.status ?? 'upcoming').toLowerCase()}`}>
                       {event.status ?? 'upcoming'}
                     </span>
-                    {event.has_am_session === 1 && <span className="session-pill am">🌅 AM</span>}
-                    {event.has_pm_session === 1 && <span className="session-pill pm">🌇 PM</span>}
+                    {event.has_am_session === 1 && <span className="session-pill am">AM</span>}
+                    {event.has_pm_session === 1 && <span className="session-pill pm">PM</span>}
                     <span className="small muted" style={{ marginLeft: 2 }}>{event.event_id}</span>
                   </div>
                 </div>
@@ -420,7 +422,6 @@ async function downloadReport(report: SavedReport) {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-state-icon">🗓️</div>
             <p>
               <strong>No upcoming events</strong>
               <br />
@@ -449,7 +450,7 @@ async function downloadReport(report: SavedReport) {
           <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => void exportPdf()}>
             ⬇ PDF (All)
           </button>
-          <Link to="/analytics" className="btn btn-sm btn-ghost">📈 Analytics &amp; ML</Link>
+          <Link to="/analytics" className="btn btn-sm btn-ghost">Analytics</Link>
         </div>
         <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <label htmlFor="reportEventSelect">Event for report</label>
@@ -509,7 +510,7 @@ async function downloadReport(report: SavedReport) {
 
       <section className="access-info" aria-label="Access level">
         <div className="info-card">
-          <h3>📋 Your Access Level</h3>
+          <h3>Your access</h3>
           {fullAccess ? (
             <p className="access-full">✅ Full Access — create events, announcements, view all data.</p>
           ) : (
@@ -658,7 +659,7 @@ function downloadBlob(blob: Blob, filename: string) {
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = filename
-  document.body.appendChild(anchor)
+  document.body.append(anchor)
   anchor.click()
   anchor.remove()
   URL.revokeObjectURL(url)
@@ -666,9 +667,9 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function escapeHtml(value: string) {
   return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('\'', '&#039;')
 }
