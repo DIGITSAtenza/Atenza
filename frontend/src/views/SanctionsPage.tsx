@@ -1,320 +1,184 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Scale } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { FINANCE_ENABLED } from '../lib/features'
-import { tableWrap } from '../lib/ui'
 import { canManageSanctions } from '../lib/types'
-import { supabase } from '../lib/supabase'
+import { manilaTimestamp } from '../lib/attendanceDate'
+import { balance, sanctionReport, statusLabel } from '../lib/sanctionReport'
+import { tableWrap } from '../lib/ui'
+import { FINANCE_ENABLED } from '../lib/features'
+import Modal from '../components/Modal'
+import { loadManagementEvents } from '../features/events/management'
+import type { ManagementEvent } from '../features/events/management'
+import { useSanctions } from '../features/sanctions/useSanctions'
+import { request } from '../features/sanctions/queries'
+import { execute, labels, operations } from '../features/sanctions/operations'
+import type { Operation, Preview, Sanction, Scope } from '../features/sanctions/types'
 
-interface Sanction {
-  id: number
-  sanction_id: string
-  user_id: number
-  student_id: string
-  event_id: string
-  amount: number
-  reason: string
-  status: string
-  created_at: string
-  users?: { first_name: string; last_name: string } | null
-}
-
-interface Ev {
-  event_id: string
-  event_name: string
-  event_date: string
-}
+const pesos = new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'})
+const money = (cents:number) => pesos.format(cents / 100)
+type Dialog = { preview:Preview; event:string } | { row:Sanction; action:Operation }
 
 export default function SanctionsPage() {
-  const { profile, roles } = useAuth()
-  const manager = canManageSanctions(profile, roles)
+  const {profile,roles,user} = useAuth()
+  if (!profile) { return null }
+  const manage = canManageSanctions(profile,roles)
+  return <Workspace key={JSON.stringify([user?.id,profile.id,profile.org_id,roles,manage])}
+    org={profile.org_id} actor={profile.id} manage={manage} />
+}
 
-  const [sanctions, setSanctions] = useState<Sanction[]>([])
-  const [events, setEvents] = useState<Ev[]>([])
-  const [selectedEvent, setSelectedEvent] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const loadSanctions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    let q = supabase
-      .from('sanctions')
-      .select('*, users:users!sanctions_user_id_fkey(first_name, last_name)')
-      .order('created_at', { ascending: false })
-    if (!manager && profile) {
-      q = q.eq('user_id', profile.id)
-    }
-    if (statusFilter !== 'all') {
-      q = q.eq('status', statusFilter)
-    }
-    if (selectedEvent) {
-      q = q.eq('event_id', selectedEvent)
-    }
-    const { data, error: e } = await q.returns<Sanction[]>()
-    if (e) {
-      setError(e.message)
-    } else {
-      let rows = data ?? []
-      if (search.trim()) {
-        const t = search.trim().toLowerCase()
-        rows = rows.filter(
-          (s) =>
-            s.student_id.toLowerCase().includes(t) ||
-            (s.users && `${s.users.first_name} ${s.users.last_name}`.toLowerCase().includes(t))
-        )
-      }
-      setSanctions(rows)
-    }
-    setLoading(false)
-  }, [manager, profile, statusFilter, selectedEvent, search])
-
-  const loadEvents = useCallback(async () => {
-    const { data } = await supabase
-      .from('events')
-      .select('event_id, event_name, event_date')
-      .order('event_date', { ascending: false })
-    setEvents((data ?? []) as Ev[])
-  }, [])
-
+function Workspace(scope:Scope) {
+  const {org,actor,manage} = scope
+  const [params] = useSearchParams()
+  const [filter,setFilter] = useState(params.get('event') ?? '')
+  const [search,setSearch] = useState(params.get('student') ?? '')
+  const [status,setStatus] = useState('')
+  const [event,setEvent] = useState('')
+  const [events,setEvents] = useState<ManagementEvent[]>([])
+  const [eventError,setEventError] = useState(false)
+  const [reload,setReload] = useState(0)
+  const [dialog,setDialog] = useState<Dialog>()
+  const [note,setNote] = useState('')
+  const [limit,setLimit] = useState(50)
+  const {data,error,busy,notice,run,refresh} = useSanctions(scope)
   useEffect(() => {
-    void loadSanctions()
-  }, [loadSanctions])
-  useEffect(() => {
-    if (manager) {
-      void loadEvents()
-    }
-  }, [manager, loadEvents])
+    if (!manage) { return }
+    const controller = new AbortController()
+    void loadManagementEvents(org,controller.signal).then(result => {
+      if (controller.signal.aborted) { return }
+      setEventError(Boolean(result.error))
+      setEvents(result.data ?? [])
+    })
+    return () => controller.abort()
+  },[org,manage,reload])
 
-  async function generate(e: React.FormEvent) {
-    e.preventDefault()
-    if (!selectedEvent) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { data, error: err } = await supabase.rpc('generate_sanctions', { p_event_id: selectedEvent })
-    if (err) {
-      setError(err.message)
+  const rows = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return (data?.rows ?? []).filter(row => (!filter || row.event_id === filter) &&
+      (!status || statusLabel(row) === status) &&
+      [row.student_id,row.name,row.sanction_id,row.events?.event_name].some(value => value?.toLowerCase().includes(term)))
+  },[data,filter,search,status])
+  const totals = useMemo(() => sanctionReport(rows),[rows])
+  const statuses = new Set<string>(data?.rows.map(statusLabel))
+  if (status) { statuses.add(status) }
+
+  function preview() {
+    void run(event,async signal => {
+      const result = await request<Preview>(scope,'sanction_generation',{p_event:event},signal)
+      if (!signal.aborted) { setDialog({preview:result,event}) }
+      return ''
+    })
+  }
+  function confirm() {
+    if (!dialog || busy) { return }
+    setDialog(undefined)
+    if ('preview' in dialog) {
+      void run(dialog.event,async signal => {
+        const result = await request<{generated:number}>(scope,'sanction_generation',{
+          p_event:dialog.event,p_expected:dialog.preview.token,
+        },signal)
+        return `Generated ${result.generated} sanctions for ${dialog.preview.name}.`
+      })
     } else {
-      setNotice(`Generated ${data} sanction(s).`)
-      await loadSanctions()
+      void run(dialog.row.event_id,signal => execute(scope,dialog.row,dialog.action,note.trim(),signal))
     }
   }
 
-  async function toggleStatus(s: Sanction) {
-    const next = s.status === 'paid' ? 'unpaid' : 'paid'
-    const studentLabel = s.users
-      ? `${s.users.last_name}, ${s.users.first_name} (${s.student_id})`
-      : s.student_id
-    if (!window.confirm(`Mark sanction ${s.sanction_id} for ${studentLabel} as ${next}?`)) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.from('sanctions').update({ status: next }).eq('id', s.id)
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`Sanction ${s.sanction_id} marked ${next}.`)
-      await loadSanctions()
-    }
-  }
-
-  const eventNames = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const ev of events) {
-      map.set(ev.event_id, ev.event_name)
-    }
-    return map
-  }, [events])
-
-  const totals = useMemo(
-    () => ({
-      amount: sanctions.reduce((s, x) => s + Number(x.amount || 0), 0),
-      unpaid: sanctions.filter((s) => s.status !== 'paid').length,
-      paid: sanctions.filter((s) => s.status === 'paid').length,
-    }),
-    [sanctions]
-  )
-
-  return (
-    <div className="campus-task campus-management">
-      <section className="task-heading">
-        <div>
-          <h1>Sanctions</h1>
-          <p className="welcome-sub">
-            ₱50 penalty for every missed or incomplete event attendance
-          </p>
-        </div>
-        <div className="header-actions">
-          <Link to="/" className="btn btn-ghost">← Home</Link>
-          {manager && <Link to="/analytics?view=sanctions" className="btn btn-ghost">Sanctions analytics</Link>}
-        </div>
-      </section>
-
-      {error && (
-        <div className="flash-message flash-danger" role="alert">{error}</div>
-      )}
-      {notice && (
-        <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>
-      )}
-
-      {manager && (
-        <section className="task-paper">
-          <div className="section-header">
-            <h2>Generate Sanctions</h2>
-            <span className="small muted">One 50-peso sanction per incomplete student</span>
-          </div>
-          <form className="prov-form" onSubmit={(e) => { void generate(e) }}>
-            <div className="form-row" style={{ flex: '1 1 320px' }}>
-              <label htmlFor="san-event">Event</label>
-              <select
-                id="san-event"
-                value={selectedEvent}
-                onChange={(e) => setSelectedEvent(e.target.value)}
-                required
-              >
-                <option value="">Choose event…</option>
-                {events.map((ev) => (
-                  <option key={ev.event_id} value={ev.event_id}>
-                    {ev.event_name} ({ev.event_date})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button className="btn btn-primary" type="submit">Generate</button>
-          </form>
-          <p className="small muted" style={{ marginTop: 10 }}>
-            Students with a time-in but no time-out (or no attendance at all) for the event are charged ₱50.
-          </p>
-        </section>
-      )}
-
-      <section className="task-paper">
-        <div className="section-header">
-          <h2>Filters</h2>
-        </div>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div className="form-group" style={{ margin: 0, minWidth: 160 }}>
-            <label htmlFor="f-status">Status</label>
-            <select id="f-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="all">All</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="paid">Paid</option>
-            </select>
-          </div>
-          {manager && (
-            <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
-              <label htmlFor="f-event">Event</label>
-              <select id="f-event" value={selectedEvent} onChange={(e) => setSelectedEvent(e.target.value)}>
-                <option value="">All events</option>
-                {events.map((ev) => (
-                  <option key={ev.event_id} value={ev.event_id}>{ev.event_name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
-            <label htmlFor="f-search">Search student</label>
-            <input
-              id="f-search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="name or student ID"
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="admin-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-        <div className="admin-stat-card">
-          <div className="admin-stat-number">₱{totals.amount.toFixed(2)}</div>
-          <div className="admin-stat-label">Total assessed</div>
-        </div>
-        <div className="admin-stat-card">
-          <div className="admin-stat-number">{totals.unpaid}</div>
-          <div className="admin-stat-label">Unpaid</div>
-        </div>
-        <div className="admin-stat-card">
-          <div className="admin-stat-number">{totals.paid}</div>
-          <div className="admin-stat-label">Paid</div>
-        </div>
+  return <div className="campus-task campus-management">
+    <section className="task-heading">
+      <div><h1>{manage ? 'Sanctions' : 'My sanctions'}</h1>
+        <p className="welcome-sub">₱50 for each missed or incomplete event, subject to exemptions.</p></div>
+      <div className="header-actions">
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => {refresh(); setReload(n => n+1)}}>Refresh</button>
+        {manage && <Link className="btn btn-ghost" to="/analytics?view=sanctions">Sanctions analytics</Link>}
+        {FINANCE_ENABLED && <Link className="btn btn-ghost" to="/finance/desk">Finance desk</Link>}
       </div>
-
-      <section className="task-paper admin-users-panel">
-        <div className="section-header">
-          <h2>{manager ? 'All Sanctions' : 'My Sanctions'}</h2>
-          <span className="badge badge-muted">{sanctions.length} record(s)</span>
+    </section>
+    {error && <p role="alert" className="flash-message flash-danger">{error}</p>}
+    {notice && <p role="status" className="flash-message flash-success">{notice}</p>}
+    {busy && <p role="status">Checking records…</p>}
+    {manage && <section className="task-paper">
+      <h2>Generate sanctions</h2>
+      <div className="header-actions">
+        <label className="form-group">Completed event
+          <select value={event} disabled={busy} onChange={e => setEvent(e.target.value)}>
+            <option value="">Choose an event</option>
+            {events.filter(e => e.status === 'completed').map(e => <option key={e.id} value={e.event_id}>{e.event_name} · {e.event_date}</option>)}
+          </select>
+        </label>
+        <button className="btn btn-primary" type="button" disabled={busy || !event || !data} onClick={preview}>Preview sanctions</button>
+      </div>
+      {eventError && <p role="alert">Could not load events. Refresh to try again.</p>}
+    </section>}
+    <section className="task-paper">
+      <div className="section-header"><h2>Sanction history</h2><strong>{money(totals.outstanding)} outstanding</strong></div>
+      <div className="header-actions">
+        <label className="form-group">Search
+          <input type="search" value={search} placeholder={manage ? 'Student, event or sanction ID' : 'Event or sanction ID'} onChange={e => setSearch(e.target.value)} />
+        </label>
+        <label className="form-group">Status
+          <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>
+            {[...statuses].map(label => <option key={label}>{label}</option>)}
+          </select>
+        </label>
+        {manage && <label className="form-group">Event
+          <select value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">All events</option>
+            {events.map(e => <option key={e.id} value={e.event_id}>{e.event_name} · {e.event_date}</option>)}
+          </select>
+        </label>}
+      </div>
+      {!data ? !error && <p role="status">Loading sanctions…</p> : !rows.length ? <p>No matching sanctions.</p> : <>
+        <p className="small muted">{rows.length} matching records · {money(totals.collected)} collected · {money(totals.pending)} pending reconciliation</p>
+        <div className={tableWrap} role="region" aria-label="Sanction history" tabIndex={0}>
+          <table className="admin-table"><thead><tr>
+            <th>Event and sanction</th>{manage && <th>Student</th>}<th>Status</th><th>Balance</th><th>Details</th>
+          </tr></thead>
+          <tbody>{rows.slice(0,limit).map(row => <tr key={row.id}>
+            <td><strong>{row.events?.event_name}</strong><br />{row.events?.event_date}<br />{row.sanction_id}<br />{row.reason}</td>
+            {manage && <td>{row.name}<br />{row.student_id}</td>}
+            <td>{statusLabel(row)}{row.paidAt && <p>Payment recorded {manilaTimestamp(row.paidAt)}</p>}
+              {row.locked && <p>Pending Finance decision</p>}</td>
+            <td>{money(balance(row).outstanding)}<br /><small>Original {pesos.format(Number(row.amount))}</small></td>
+            <td>
+              <Link to={`/events/${encodeURIComponent(row.event_id)}#corrections`}>{row.caseState ? 'Review · ' + row.caseState : row.canRequest ? 'Request correction' : 'View event'}</Link>
+              <details><summary>Timeline</summary>
+                {[...row.timeline].sort((a,b) => Date.parse(a.at)-Date.parse(b.at)).map((entry,index) =>
+                  <p key={index}>{manilaTimestamp(entry.at)} · {entry.action} {entry.actor} {entry.note}</p>)}
+              </details>
+              {operations(row,data.access,actor).map(action => <button key={action} type="button" disabled={busy}
+                className="btn btn-sm btn-ghost" onClick={() => {setNote('');setDialog({row,action})}}>{labels[action]}</button>)}
+              {row.needsReview && row.exempt && row.paidCents>0 && !row.legacy && !row.source && <p>Review the original payment in Finance before reconciliation.</p>}
+            </td>
+          </tr>)}</tbody></table>
         </div>
-
-        {loading ? (
-          <p className="small muted">Loading…</p>
-        ) : sanctions.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-icon"><Scale aria-hidden="true" /></div>
-            <p>
-              <strong>No sanctions found</strong>
-              <br />
-              {manager
-                ? 'Generate sanctions from a completed event to see records here.'
-                : 'You have no sanctions on record.'}
-            </p>
-          </div>
-        ) : (
-          <div className={`table-responsive ${tableWrap}`} role="region" aria-label={manager ? 'All sanctions' : 'My sanctions'} tabIndex={0}>
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Sanction ID</th>
-                  <th>Student</th>
-                  <th>Event</th>
-                  <th>Reason</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  {manager && <th>Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {sanctions.map((s) => (
-                  <tr key={s.id}>
-                    <td><strong style={{ color: 'var(--campus-ink, var(--maroon-900))' }}>{s.sanction_id}</strong></td>
-                    <td>
-                      {s.users ? `${s.users.last_name}, ${s.users.first_name}` : s.student_id}
-                      {s.users && <span className="small muted"> ({s.student_id})</span>}
-                    </td>
-                    <td>{eventNames.get(s.event_id) ?? s.event_id}</td>
-                    <td className="small muted">{s.reason}</td>
-                    <td>₱{Number(s.amount).toFixed(2)}</td>
-                    <td>
-                      <span className={`status-badge ${s.status === 'paid' ? 'status-active' : 'status-incomplete'}`}>
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="small">{new Date(s.created_at).toLocaleDateString()}</td>
-                    {manager && (
-                      <td>
-                        {FINANCE_ENABLED ? (
-                          <Link to="/finance/desk">Payments</Link>
-                        ) : (
-                          <button className="btn btn-sm btn-primary" type="button" onClick={() => { void toggleStatus(s) }}>
-                            {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
-                          </button>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
-  )
+        {limit<rows.length && <button type="button" className="btn" onClick={() => setLimit(n => n+50)}>Show more</button>}
+      </>}
+    </section>
+    {dialog && <Modal titleId="sanction-title" dismiss={() => setDialog(undefined)}>
+      <form className="modal-content case-list" onSubmit={e => {e.preventDefault();confirm()}}>
+        {'preview' in dialog ? <>
+          <h2 id="sanction-title">Review sanctions</h2>
+          <p>{dialog.preview.name} · {dialog.preview.date}</p>
+          <p>{dialog.preview.eligible} eligible · {dialog.preview.exempt} exempt · {dialog.preview.existing} already issued · {dialog.preview.deferred} awaiting attendance review</p>
+          <strong>New penalties: {pesos.format(dialog.preview.amount)}</strong>
+        </> : <>
+          <h2 id="sanction-title">{labels[dialog.action]}</h2>
+          <p>{dialog.row.name} ({dialog.row.student_id}) · {dialog.row.events?.event_name}</p>
+          <p>{dialog.row.sanction_id} · {pesos.format(Number(dialog.row.amount))} · {statusLabel(dialog.row)}</p>
+          {dialog.action === 'pay' && <strong>Record {money(balance(dialog.row).outstanding)} in cash and mark paid.</strong>}
+          {['reverse','refund'].includes(dialog.action) && <p>Adjustment amount: {money(dialog.row.sourceAmount ?? dialog.row.paidCents)}. The payment remains recorded until Finance approves the adjustment. A reversal restores the unpaid balance.</p>}
+          {dialog.action === 'waived' && <p>This removes the outstanding obligation and records the attendance reconciliation.</p>}
+          {dialog.action === 'reconcile' && <p>Close the attendance review without changing the payment or balance.</p>}
+          {dialog.action === 'refunded' && <p>Confirm only after the refund has been completed. This does not transfer money.</p>}
+          <label>{dialog.action === 'pay' ? 'Payment reference (optional)' : 'Reason and reference'}
+            <textarea value={note} onChange={e => setNote(e.target.value)} required={dialog.action!=='pay'} maxLength={500} />
+          </label>
+        </>}
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={() => setDialog(undefined)}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || ('preview' in dialog ? !dialog.preview.eligible : dialog.action!=='pay' && note.trim().length<3)}>Confirm</button>
+        </div>
+      </form>
+    </Modal>}
+  </div>
 }

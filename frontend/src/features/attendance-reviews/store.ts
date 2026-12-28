@@ -17,7 +17,7 @@ export function createReviewStore(org: number, actor: number, identity: string) 
   function invalidate(event: string, attendance = false) {
     reads.delete('')
     reads.delete(event)
-    const keys = new Set(['',event])
+    const keys = new Set(['',event,'sanctions','clearance'])
     if (attendance) {
       invalidateStudentEvents()
       keys.add('summary:' + event)
@@ -47,6 +47,10 @@ export function createReviewStore(org: number, actor: number, identity: string) 
       pending.clear()
     }
   }
+  function financialChange(event: string) {
+    invalidate(event)
+    channel?.postMessage({ event })
+  }
   function read(event: string) {
     const existing = reads.get(event)
     if (existing) { return existing }
@@ -71,7 +75,7 @@ export function createReviewStore(org: number, actor: number, identity: string) 
     } finally { pending.delete(lock) }
   }
   return {
-    start, notices, drafts, save, read, invalidate,
+    start, notices, drafts, save, read, invalidate, financialChange,
     get signal() { return controller.signal },
     file: (event:string,id:string) => call<{data:string;mime:string}>(event,'file',controller.signal,{id}),
     revision: (key:string) => revisions.get(key) ?? 0,

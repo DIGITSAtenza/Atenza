@@ -134,7 +134,7 @@ export function AccountsSection({
                 </div>
                 <small>
                   {row.period} · {row.kind} · Paid {money(row.paid)} · Waived {money(row.waived)} · Pending{' '}
-                  {money(row.held)} {row.cancelled ? '· Cancelled' : ''} {row.due ? `· Due ${row.due}` : ''}
+                  {money(row.held)} {row.sanctionResolution ? '· ' + row.sanctionResolution : row.cancelled ? '· Cancelled' : ''} {row.due ? `· Due ${row.due}` : ''}
                 </small>
                 {isFinance && (
                   <div>

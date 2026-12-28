@@ -67,7 +67,10 @@ export async function verifyReviews(db: PGlite, admin:string, student:string, fi
   await login(finance)
   expect((await call<Group[]>('inbox'))[0]).toMatchObject({finance:1,total:0})
   expect((await list()).items[0].files).toEqual([])
-  await call('reconciled',{id,version:5})
+  await expect(call('reconciled',{id,version:5})).rejects.toThrow(/Resolve the sanction/)
+  const row = (await db.query<{item:Record<string,string>}>("select item from jsonb_array_elements(public.sanction_page(1,4,true)->'rows') item where item->>'student_id'='2026005'")).rows[0].item
+  const expected = {status:'unpaid',paid:0,waived:0,version:5,case:id,source:null,exempt:true,amount:50,resolution:null}
+  await db.query("select public.sanction_action(1,4,$1,'waived',$2,'Correction confirmed')",[row.id,JSON.stringify(expected)])
   expect(await call('inbox')).toEqual([])
   await db.exec('reset role')
   expect((await db.query("select id from public.notifications where user_id=4 and title='Financial reconciliation pending'")).rows).toHaveLength(1)
