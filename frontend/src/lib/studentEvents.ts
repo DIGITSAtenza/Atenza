@@ -3,9 +3,26 @@ import type { UserProfile } from './types'
 
 // Only display data. Scanner eligibility and management screens always query live.
 const columns = 'id,event_id,event_name,event_date,status,description,venue,has_am_session,has_pm_session,am_timein_start,am_timein_cutoff,pm_timein_start,pm_timein_cutoff'
+export interface StudentEvent {
+  id: number
+  event_id: string
+  event_name: string
+  event_date: string
+  status: string | null
+  description: string | null
+  venue: string | null
+  has_am_session: number
+  has_pm_session: number
+  am_timein_start: string | null
+  am_timein_cutoff: string | null
+  pm_timein_start: string | null
+  pm_timein_cutoff: string | null
+}
+
 async function fetchEvents(profile: UserProfile) {
   return await supabase.from('events').select(columns, { count: 'exact' })
     .eq('org_id', profile.org_id).order('event_date', { ascending: false }).order('id', { ascending: false }).limit(200)
+    .returns<StudentEvent[]>()
 }
 
 // Each login, organization change and profile refresh gets a new profile object.
@@ -26,8 +43,6 @@ export function studentEvents(profile: UserProfile) {
   void request.then(result => { if (result.error) discard() }, discard)
   return request
 }
-
-export type StudentEvent = NonNullable<Awaited<ReturnType<typeof fetchEvents>>['data']>[number]
 
 export async function eventForQr(profile: UserProfile, id: string) {
   const { data, error } = await studentEvents(profile)
