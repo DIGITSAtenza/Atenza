@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, Clock, Cloud, Info, ScanLine, Send, TriangleAlert } from 'lucide-react'
-import type { Outcome } from '../lib/offline'
+import type { Outcome } from '../features/attendance/delivery'
 
 const states = {
   starting: ['idle', ScanLine, 'Starting camera…'],
