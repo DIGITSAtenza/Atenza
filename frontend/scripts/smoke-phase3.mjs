@@ -7,25 +7,34 @@ const anonKey = process.env.SUPABASE_ANON_KEY;
 if (!url || !anonKey) throw new Error('Missing env');
 
 const client = createClient(url, anonKey);
-const pass = (label, ok, extra = '') => console.log(`${ok ? 'PASS' : 'FAIL'}: ${label}${extra ? ' — ' + extra : ''}`);
+let failed = false;
+const pass = (label, ok, extra = '') => {
+  if (!ok) { failed = true; }
+  console.log(`${ok ? 'PASS' : 'FAIL'}: ${label}${extra ? ' — ' + extra : ''}`);
+};
 const failHard = (msg) => { console.log('ABORT:', msg); process.exit(1); };
 
 const { error: loginErr } = await client.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
 if (loginErr) failHard('admin login ' + loginErr.message);
 
-const today = new Date().toISOString().slice(0, 10);
+// Both synthetic scans must be in the past, even when the test runs before noon.
+const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(Date.now() - 86_400_000);
 let eventId;
+const scan = (session, time) => client.rpc('record_scan', {
+  p_student_id: 'ADMIN001', p_event_id: eventId, p_session_type: session,
+  p_scan_time: `${day}T${time}:00+08:00`,
+});
 
 // 1) create_event
 {
   const { data, error } = await client.rpc('create_event', {
     p_event_name: 'SMOKE-TEST-' + Date.now(),
     p_description: 'phase3 e2e',
-    p_event_date: today,
+    p_event_date: day,
     p_venue: 'Lab',
     p_has_am: true,
-    p_am_timein_start: '00:00', p_am_timein_cutoff: '23:59',
-    p_am_timeout_start: '00:00', p_am_timeout_cutoff: '23:59',
+    p_am_timein_start: '08:00', p_am_timein_cutoff: '09:00',
+    p_am_timeout_start: '11:30', p_am_timeout_cutoff: '12:30',
     p_has_pm: false,
     p_pm_timein_start: '13:00', p_pm_timein_cutoff: '14:00',
     p_pm_timeout_start: '16:30', p_pm_timeout_cutoff: '17:30',
@@ -35,29 +44,27 @@ let eventId;
   eventId = data.event_id;
 }
 
-// 2) record_scan am_in (Present, cutoff 23:59 => never late)
-let first;
+// 2) The cutoff minute is still Present.
 {
-  const { data, error } = await client.rpc('record_scan', { p_student_id: 'ADMIN001', p_event_id: eventId, p_session_type: 'am_in' });
-  first = { data, error };
+  const { data, error } = await scan('am_in', '09:00');
   pass('record_scan am_in', !error && data.status === 'ok' && data.attendance_status === 'Present', JSON.stringify(data ?? error?.message));
 }
 
 // 3) duplicate → error
 {
-  const { data, error } = await client.rpc('record_scan', { p_student_id: 'ADMIN001', p_event_id: eventId, p_session_type: 'am_in' });
+  const { error } = await scan('am_in', '09:00');
   pass('dup am_in rejected', !!error, error?.message);
 }
 
 // 4) am_out → Present
 {
-  const { data, error } = await client.rpc('record_scan', { p_student_id: 'ADMIN001', p_event_id: eventId, p_session_type: 'am_out' });
+  const { data, error } = await scan('am_out', '11:30');
   pass('record_scan am_out', !error && data.attendance_status === 'Present', JSON.stringify(data ?? error?.message));
 }
 
 // 5) pm not enabled → error
 {
-  const { data, error } = await client.rpc('record_scan', { p_student_id: 'ADMIN001', p_event_id: eventId, p_session_type: 'pm_in' });
+  const { error } = await scan('pm_in', '13:00');
   pass('pm_in rejected (no pm session)', !!error, error?.message);
 }
 
@@ -78,4 +85,4 @@ let first;
 
 // 8) read as student? ADMIN001 admin sees all. Non-officer read blocked — checked in verify-rls.
 console.log('EVENT_ID=' + eventId);
-process.exit(0);
+process.exit(failed ? 1 : 0);
