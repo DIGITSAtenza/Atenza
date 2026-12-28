@@ -1,38 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { identityHydrationServices } from './data'
-import { createIdentityRequestCoordinator, createIdentityResolver, emptyIdentity } from './hydration'
+import { createIdentityHydration, emptyIdentity } from './hydration'
 import type { IdentityState } from './hydration'
-
-const resolveIdentity = createIdentityResolver(identityHydrationServices)
 
 export function useIdentityHydration(userId: string | undefined) {
   const [identity, setIdentity] = useState<IdentityState>(emptyIdentity)
   const [loading, setLoading] = useState(true)
-  const coordinator = useRef(createIdentityRequestCoordinator(resolveIdentity))
-
-  const loadIdentity = useCallback(async (authUserId: string) => {
-    let stale = false
-    try {
-      const outcome = await coordinator.current.load(authUserId)
-      stale = outcome.stale
-      if (outcome.identity) { setIdentity(outcome.identity) }
-      return outcome.identity
-    } finally {
-      if (!stale) { setLoading(false) }
-    }
-  }, [])
-
-  const resetIdentity = useCallback((pending: boolean, clearCache: boolean) => {
-    coordinator.current.invalidate()
-    if (clearCache) { identityHydrationServices.cacheScanner(null) }
-    setIdentity(emptyIdentity)
+  const [hydration] = useState(() => createIdentityHydration(identityHydrationServices, (next, pending) => {
+    setIdentity(next)
     setLoading(pending)
-  }, [])
+  }))
 
   useEffect(() => {
     if (!userId) { return }
     const offline = () => setIdentity((previous) => ({ ...previous, status: 'offline' }))
-    const retry = () => { if (navigator.onLine) { void loadIdentity(userId) } }
+    const retry = () => { if (navigator.onLine) { void hydration.load(userId) } }
     window.addEventListener('offline', offline)
     window.addEventListener('online', retry)
     const interval = identity.status === 'unavailable' ? window.setInterval(retry, 30_000) : undefined
@@ -41,9 +23,9 @@ export function useIdentityHydration(userId: string | undefined) {
       window.removeEventListener('online', retry)
       window.clearInterval(interval)
     }
-  }, [userId, identity.status, loadIdentity])
+  }, [userId, identity.status, hydration])
 
   const profileUnavailable = identity.status === 'unavailable' || (identity.status === 'offline' && !identity.profile)
   const scanVerified = identity.status === 'verified' && !!identity.scanner
-  return { identity, loading, profileUnavailable, scanVerified, loadIdentity, resetIdentity }
+  return { identity, loading, profileUnavailable, scanVerified, hydration }
 }
