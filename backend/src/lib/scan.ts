@@ -6,6 +6,10 @@ export interface ScanRequest {
   event_id?: unknown
   session_type?: unknown
   scan_time?: unknown
+  client_scan_id?: unknown
+  org_id?: unknown
+  scanned_by?: unknown
+  note?: unknown
 }
 
 export interface ParsedScan {
@@ -13,6 +17,10 @@ export interface ParsedScan {
   eventId: string
   sessionType: SessionType
   scanTime?: string
+  clientScanId?: string
+  orgId?: number
+  scannedBy?: number
+  note?: string
 }
 
 export class ScanValidationError extends Error {
@@ -23,6 +31,7 @@ export class ScanValidationError extends Error {
 }
 
 const STUDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function isSessionType(value: string): value is SessionType {
   return SESSION_TYPES.some((session) => session === value)
@@ -77,10 +86,65 @@ export function parseScanRequest(input: ScanRequest): ParsedScan {
     scanTime = input.scan_time
   }
 
-  return { studentId, eventId, sessionType, scanTime }
+  let clientScanId: string | undefined
+  if (input.client_scan_id !== undefined && input.client_scan_id !== null && input.client_scan_id !== '') {
+    if (typeof input.client_scan_id !== 'string' || !UUID_PATTERN.test(input.client_scan_id.trim())) {
+      throw new ScanValidationError('Invalid client_scan_id')
+    }
+    clientScanId = input.client_scan_id.trim()
+  }
+
+  let orgId: number | undefined
+  if (input.org_id !== undefined && input.org_id !== null) {
+    if (typeof input.org_id !== 'number' || !Number.isSafeInteger(input.org_id) || input.org_id <= 0) {
+      throw new ScanValidationError('Invalid org_id')
+    }
+    orgId = input.org_id
+  }
+
+  let scannedBy: number | undefined
+  if (input.scanned_by !== undefined && input.scanned_by !== null) {
+    if (typeof input.scanned_by !== 'number' || !Number.isSafeInteger(input.scanned_by) || input.scanned_by <= 0) {
+      throw new ScanValidationError('Invalid scanned_by')
+    }
+    scannedBy = input.scanned_by
+  }
+
+  let note: string | undefined
+  if (input.note !== undefined && input.note !== null) {
+    if (typeof input.note === 'string') {
+      const trimmed = input.note.trim()
+      if (trimmed.length > 1024) {
+        throw new ScanValidationError('Invalid scan note')
+      }
+      if (trimmed) {
+        note = trimmed
+      }
+    } else if (typeof input.note === 'object' && !Array.isArray(input.note)) {
+      const serialized = JSON.stringify(input.note)
+      if (serialized.length > 1024) {
+        throw new ScanValidationError('Invalid scan note')
+      }
+      note = serialized
+    } else {
+      throw new ScanValidationError('Invalid scan note')
+    }
+  }
+
+  return {
+    studentId,
+    eventId,
+    sessionType,
+    scanTime,
+    clientScanId,
+    orgId,
+    scannedBy,
+    note,
+  }
 }
 
 export interface ScanRpcResult {
+  client_scan_id?: string
   status?: string
   student_name?: string
   section?: string

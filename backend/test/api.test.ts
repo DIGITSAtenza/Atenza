@@ -208,6 +208,14 @@ describe('admin deletion', () => {
 
     const urls = fetchMock.mock.calls.map((args) => String(args[0]))
     expect(urls.some((url) => url.endsWith('/auth/v1/admin/users/target-auth-id'))).toBe(true)
+
+    const lookupCall = fetchMock.mock.calls.find((args) =>
+      String(args[0]).includes('/rest/v1/users?id=eq.42&select=auth_user_id,student_id'),
+    )
+    expect(lookupCall).toBeDefined()
+    const lookupHeaders = new Headers(lookupCall?.[1] && typeof lookupCall[1] === 'object' ? (lookupCall[1] as RequestInit).headers : undefined)
+    expect(lookupHeaders.get('authorization')).toBe('Bearer test-token')
+    expect(lookupHeaders.get('apikey')).toBe('anon-key')
   })
 
   it('refuses non-admin callers', async () => {
@@ -224,15 +232,13 @@ describe('admin deletion', () => {
     expect(response.status).toBe(403)
   })
 
-  it('returns 404 when the profile does not exist', async () => {
-    vi.stubGlobal(
-      'fetch',
-      stubFetchQueue([
-        jsonResponse({ id: 'auth-1' }),
-        jsonResponse(true),
-        jsonResponse([]),
-      ]),
-    )
+  it('returns 404 when the profile is hidden or missing under caller RLS', async () => {
+    const fetchMock = stubFetchQueue([
+      jsonResponse({ id: 'auth-1' }),
+      jsonResponse(true),
+      jsonResponse([]),
+    ])
+    vi.stubGlobal('fetch', fetchMock)
 
     const response = await app.request('/api/admin/users/42/delete', {
       method: 'POST',
@@ -240,5 +246,180 @@ describe('admin deletion', () => {
     }, env)
 
     expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'User not found' })
+    const urls = fetchMock.mock.calls.map((args) => String(args[0]))
+    expect(urls.some((url) => url.includes('delete_user_local'))).toBe(false)
+    expect(urls.some((url) => url.includes('/auth/v1/admin/users/'))).toBe(false)
+  })
+})
+
+describe('auth, scan extensions, body limits, and super-admin provisioning', () => {
+  it('returns the current user and admin flag on GET /api/me', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetchQueue([
+        jsonResponse({ id: 'auth-1', email: 'admin@digits.edu.ph' }),
+        jsonResponse(true),
+      ]),
+    )
+
+    const response = await app.request('/api/me', { headers: authorized }, env)
+    expect(response.status).toBe(200)
+    const body = await response.json<{ user: { id: string }; isAdmin: boolean }>()
+    expect(body.user.id).toBe('auth-1')
+    expect(body.isAdmin).toBe(true)
+  })
+
+  it('forwards optional scan reconciliation fields and maps AT423 to 423', async () => {
+    const clientScanId = '11111111-1111-4111-8111-111111111111'
+    const fetchMock = stubFetchQueue([
+      jsonResponse({ id: 'auth-1' }),
+      jsonResponse({
+        client_scan_id: clientScanId,
+        status: 'synced',
+        student_name: 'Doe, Jane',
+        section: 'BSIT 2A',
+        session_type: 'am_in',
+        attendance_status: 'Present',
+      }),
+      jsonResponse({ id: 'auth-1' }),
+      jsonResponse({ code: 'AT423', message: 'Station locked' }, 400),
+    ])
+    vi.stubGlobal('fetch', fetchMock)
+
+    const ok = await app.request('/api/scan-qr', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({
+        ...validScan,
+        client_scan_id: clientScanId,
+        org_id: 1,
+        scanned_by: 7,
+        note: { identity_confirmed: true, manual_reason: 'Checked physical ID' },
+      }),
+    }, env)
+    expect(ok.status).toBe(200)
+    const rpcCall = fetchMock.mock.calls.find((args) =>
+      String(args[0]).includes('/rest/v1/rpc/record_scan'),
+    )
+    const init = rpcCall?.[1]
+    if (!init || typeof init !== 'object' || !('body' in init) || typeof init.body !== 'string') {
+      throw new Error('Expected a JSON scan request')
+    }
+    const sent: unknown = JSON.parse(init.body)
+    expect(sent).toMatchObject({
+      p_client_scan_id: clientScanId,
+      p_org_id: 1,
+      p_scanned_by: 7,
+      p_note: JSON.stringify({ identity_confirmed: true, manual_reason: 'Checked physical ID' }),
+    })
+
+    const locked = await app.request('/api/scan-qr', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify(validScan),
+    }, env)
+    expect(locked.status).toBe(423)
+  })
+
+  it('rejects oversized bodies even without Content-Length', async () => {
+    vi.stubGlobal('fetch', stubFetchQueue([jsonResponse({ id: 'auth-1' })]))
+
+    const big = JSON.stringify({ padding: 'x'.repeat(270 * 1024) })
+    const response = await app.request('/api/scan-qr', {
+      method: 'POST',
+      headers: authorized,
+      body: big,
+    }, env)
+    expect(response.status).toBe(413)
+  })
+
+  it('provisions org admins with validation, retry on collision, and auth rollback', async () => {
+    vi.stubGlobal(
+      'fetch',
+      stubFetchQueue([
+        jsonResponse({ id: 'auth-super' }),
+        jsonResponse(false),
+      ]),
+    )
+    const forbidden = await app.request('/api/super-admin/orgs/2/admins', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ first_name: 'Ada', last_name: 'Lovelace', password: 'password123' }),
+    }, env)
+    expect(forbidden.status).toBe(403)
+
+    vi.stubGlobal(
+      'fetch',
+      stubFetchQueue([
+        jsonResponse({ id: 'auth-super' }),
+        jsonResponse(true),
+      ]),
+    )
+    const weakPw = await app.request('/api/super-admin/orgs/2/admins', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ first_name: 'Ada', last_name: 'Lovelace', password: 'short' }),
+    }, env)
+    expect(weakPw.status).toBe(400)
+
+    vi.stubGlobal(
+      'fetch',
+      stubFetchQueue([
+        jsonResponse({ id: 'auth-super' }),
+        jsonResponse(true),
+      ]),
+    )
+    const badEmail = await app.request('/api/super-admin/orgs/2/admins', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        password: 'password123',
+        email: 'not-an-email',
+      }),
+    }, env)
+    expect(badEmail.status).toBe(400)
+
+    const okMock = stubFetchQueue([
+      jsonResponse({ id: 'auth-super' }),
+      jsonResponse(true),
+      jsonResponse([{ id: 2 }]),
+      jsonResponse([{ student_id: 'ADMIN001' }]),
+      jsonResponse({ id: 'new-auth-1' }),
+      jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint student_id' }, 409),
+      jsonResponse([{ student_id: 'ADMIN001' }, { student_id: 'ADMIN002' }]),
+      jsonResponse([{ id: 55 }]),
+      new Response(null, { status: 204 }),
+    ])
+    vi.stubGlobal('fetch', okMock)
+    const created = await app.request('/api/super-admin/orgs/2/admins', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ first_name: 'Ada', last_name: 'Lovelace', password: 'password123' }),
+    }, env)
+    expect(created.status).toBe(200)
+    const createdBody = await created.json<{ ok: boolean; student_id: string; user_id: number }>()
+    expect(createdBody).toMatchObject({ ok: true, student_id: 'ADMIN003', user_id: 55 })
+
+    const rollbackMock = stubFetchQueue([
+      jsonResponse({ id: 'auth-super' }),
+      jsonResponse(true),
+      jsonResponse([{ id: 2 }]),
+      jsonResponse([{ student_id: 'ADMIN001' }]),
+      jsonResponse({ id: 'new-auth-2' }),
+      jsonResponse({ message: 'unexpected profile error' }, 400),
+      new Response(null, { status: 204 }),
+    ])
+    vi.stubGlobal('fetch', rollbackMock)
+    const failed = await app.request('/api/super-admin/orgs/2/admins', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ first_name: 'Grace', last_name: 'Hopper', password: 'password123' }),
+    }, env)
+    expect(failed.status).toBe(400)
+    const rollbackUrls = rollbackMock.mock.calls.map((args) => String(args[0]))
+    expect(rollbackUrls.some((url) => url.endsWith('/auth/v1/admin/users/new-auth-2'))).toBe(true)
   })
 })
