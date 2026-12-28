@@ -1,8 +1,8 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { attendanceQueue } from '../features/attendance/delivery'
-import { enqueueScan, listPendingScans, flushPendingScans, uploadScan, readLegacyScans, recoverLegacyScan } from './offline'
+import { attendanceQueue, flushPendingScans, uploadScan } from './delivery'
+import { enqueueScan, listPendingScans, readLegacyScans, recoverLegacyScan } from '../../lib/offline'
 
 const scan = { org_id: 1, scanned_by: 2, auth_user_id: 'officer', student_id: '1234567',
   event_id: 'demo', session_type: 'am_in', scan_time: '2026-12-11T23:59:00Z' }
