@@ -11,7 +11,9 @@ export function isAllowedOrigin(origin: string | undefined | null, allowed: stri
 }
 
 export function getBearerToken(header: string | undefined | null): string | null {
-  if (!header) return null
+  if (!header) {
+    return null
+  }
   const match = /^Bearer\s+(.+)$/i.exec(header.trim())
   const token = match?.[1]?.trim()
   return token ? token : null

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -15,12 +15,10 @@ export default function LinkProfilePage() {
   const authEmail = session?.user?.email ?? ''
 
   if (!session) {
-    navigate('/login', { replace: true })
-    return null
+    return <Navigate to="/login" replace />
   }
   if (profile) {
-    navigate('/', { replace: true })
-    return null
+    return <Navigate to="/" replace />
   }
 
   async function handleLink(e: React.FormEvent) {
@@ -42,7 +40,7 @@ export default function LinkProfilePage() {
       return
     }
     await refreshProfile()
-    navigate('/', { replace: true })
+    void navigate('/', { replace: true })
   }
 
   return (
@@ -63,7 +61,7 @@ export default function LinkProfilePage() {
 
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
 
-          <form className="auth-form" onSubmit={handleLink}>
+          <form className="auth-form" onSubmit={(e) => { void handleLink(e) }}>
             <div className="form-group">
               <label htmlFor="link-student-id">Student ID *</label>
               <input

@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ReviewInbox } from '../components/AttendanceCases'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate } from '../lib/attendanceDate'
-import { CalendarDays, CircleCheck, Users, ChartNoAxesCombined, Lock, ScanLine, Megaphone, Settings, ShieldCheck } from 'lucide-react'
-import { canAccessAdminPanel, canCreateEvents } from '../lib/types';
-import type { AttendanceEvent, AttendanceRecord } from '../lib/types';
+import { CalendarDays, ChartNoAxesCombined, Check, CircleCheck, Download, Lock, Megaphone, Plus, ScanLine, Settings, ShieldCheck, Users, X } from 'lucide-react'
+import { FINANCE_ENABLED } from '../lib/features'
+import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import { tableWrap } from '../lib/ui'
+import { canAccessAdminPanel, canCreateEvents, managementRedirect } from '../lib/types'
+import type { AttendanceEvent, AttendanceRecord } from '../lib/types'
 
 const DEFAULT_TIMES = {
   am_timein_start: '08:00',
@@ -71,6 +74,7 @@ export default function OfficerPage() {
 
   const fullAccess = canAccessAdminPanel(profile, roles)
   const canCreate = canCreateEvents(profile, roles)
+  const redirect = managementRedirect(profile, roles)
 
 async function downloadReport(report: SavedReport) {
     const { data, error } = await supabase
@@ -82,7 +86,7 @@ async function downloadReport(report: SavedReport) {
       setFlash({ kind: 'err', text: error?.message ?? 'Report not found' })
       return
     }
-    const raw = data.content as unknown as string | null
+    const raw = typeof data.content === 'string' ? data.content : null
     if (!raw) {
       setFlash({ kind: 'err', text: 'This report has no stored content.' })
       return
@@ -92,20 +96,20 @@ async function downloadReport(report: SavedReport) {
     if (raw.startsWith(String.raw`\x`)) {
       const hex = raw.slice(2)
       bytes = new Uint8Array(hex.length / 2)
-      for (let i = 0; i < bytes.length; i += 1) {bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)}
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+      }
     } else {
       const bin = atob(raw)
       bytes = new Uint8Array(bin.length)
-      for (let i = 0; i < bin.length; i += 1) {bytes[i] = bin.charCodeAt(i)}
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i)
+      }
     }
-    const url = URL.createObjectURL(
-      new Blob([bytes.buffer as ArrayBuffer], { type: data.mime_type || 'application/octet-stream' })
+    downloadBlob(
+      new Blob([bytes.buffer as ArrayBuffer], { type: data.mime_type || 'application/octet-stream' }),
+      data.filename || `report-${report.id}`,
     )
-    const a = document.createElement('a')
-    a.href = url
-    a.download = data.filename || `report-${report.id}`
-    a.click()
-    URL.revokeObjectURL(url)
     setFlash({ kind: 'ok', text: `${data.filename} downloaded.` })
   }
 
@@ -125,12 +129,16 @@ async function downloadReport(report: SavedReport) {
   }
 
   useEffect(() => {
-    void load()
-  }, [])
+    if (!redirect) {
+      void load()
+    }
+  }, [redirect])
 
   async function flashMsg(kind: 'ok' | 'err', text: string) {
     setFlash({ kind, text })
-    await new Promise((resolve) => setTimeout(resolve, 2600))
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 2600)
+    })
     setFlash((current) => (current?.text === text ? null : current))
   }
 
@@ -223,7 +231,7 @@ async function downloadReport(report: SavedReport) {
             row.session_type,
             row.status,
           ]
-            .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+            .map((value) => csvCell(value))
             .join(',')
         ),
       ].join('\n')
@@ -271,6 +279,10 @@ async function downloadReport(report: SavedReport) {
 
   const sortedEvents = useMemo(() => events ?? [], [events])
 
+  if (redirect) {
+    return <Navigate to={redirect} replace />
+  }
+
   return (
     <div className="campus-task campus-management">
       <section className="task-heading">
@@ -301,7 +313,7 @@ async function downloadReport(report: SavedReport) {
       <ReviewInbox />
       <nav className="task-tabs" aria-label="Management">
         <Link to="/events">Events</Link><Link to="/offline">Sync &amp; reviews</Link>
-        {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance">Finance</Link>}
+        {FINANCE_ENABLED && <Link to="/finance">Finance</Link>}
         <Link to="/analytics">Analytics</Link>
         {fullAccess && <Link to="/admin">Administration</Link>}
       </nav>
@@ -318,7 +330,7 @@ async function downloadReport(report: SavedReport) {
           <div className="stat-icon"><CircleCheck /></div>
           <div className="stat-info">
             <span className="stat-value">{todayAttendance}</span>
-            <span className="stat-label">Today's Attendance</span>
+            <span className="stat-label">Today&apos;s Attendance</span>
           </div>
         </div>
         <div className="stat-card">
@@ -407,11 +419,11 @@ async function downloadReport(report: SavedReport) {
                   <Link to={`/events/${event.event_id}`} className="btn btn-sm btn-ghost">View</Link>
                   {fullAccess && (
                     <>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => void updateStatus(event.event_id, 'completed')}>
-                        ✓ Complete
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => { void updateStatus(event.event_id, 'completed') }}>
+                        <Check size={15} aria-hidden="true" /> Complete
                       </button>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => void updateStatus(event.event_id, 'cancelled')}>
-                        ✕ Cancel
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => { void updateStatus(event.event_id, 'cancelled') }}>
+                        <X size={15} aria-hidden="true" /> Cancel
                       </button>
                       <Link to={`/events/${event.event_id}`} className="btn btn-sm btn-primary">Manage</Link>
                     </>
@@ -429,7 +441,7 @@ async function downloadReport(report: SavedReport) {
             </p>
             {canCreate ? (
               <button type="button" className="btn btn-sm btn-primary" onClick={openEventForm}>
-                ＋ Create Event
+                <Plus size={16} aria-hidden="true" /> Create Event
               </button>
             ) : (
               <span className="small muted">Ask a full-access officer to create one.</span>
@@ -444,11 +456,11 @@ async function downloadReport(report: SavedReport) {
           <span className="small muted">Excel (surname A-Z) • PDF • Sheets</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" className="btn btn-sm btn-primary" disabled={exporting} onClick={() => void exportCsv()}>
-            ⬇ Excel (All)
+          <button type="button" className="btn btn-sm btn-primary" disabled={exporting} onClick={() => { void exportCsv() }}>
+            <Download size={15} aria-hidden="true" /> Excel (All)
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => void exportPdf()}>
-            ⬇ PDF (All)
+          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportPdf() }}>
+            <Download size={15} aria-hidden="true" /> PDF (All)
           </button>
           <Link to="/analytics" className="btn btn-sm btn-ghost">Analytics</Link>
         </div>
@@ -467,17 +479,17 @@ async function downloadReport(report: SavedReport) {
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => void exportCsv(reportEvent || undefined)}>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportCsv(reportEvent || undefined) }}>
             Export Event Excel
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => void exportPdf(reportEvent || undefined)}>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportPdf(reportEvent || undefined) }}>
             Export Event PDF
           </button>
         </div>
         <p className="small muted" style={{ marginTop: 8 }}>
           Excel: <strong>Date, Timestamp, Name, Section</strong> + Event/Session/Status — surname A-Z.
         </p>
-        <div id="savedReports" style={{ marginTop: 14, overflowX: 'auto' }}>
+        <div id="savedReports" className={`table-responsive ${tableWrap}`} role="region" aria-label="Saved reports" tabIndex={0} style={{ marginTop: 14 }}>
           <table className="admin-table" style={{ width: '100%', minWidth: 520 }}>
             <thead>
               <tr><th>Saved report</th><th>Event</th><th>Created</th><th /></tr>
@@ -493,7 +505,7 @@ async function downloadReport(report: SavedReport) {
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
-                        onClick={() => void downloadReport(report)}
+                        onClick={() => { void downloadReport(report) }}
                       >
                         Download
                       </button>
@@ -512,9 +524,15 @@ async function downloadReport(report: SavedReport) {
         <div className="info-card">
           <h3>Your access</h3>
           {fullAccess ? (
-            <p className="access-full">✅ Full Access — create events, announcements, view all data.</p>
+            <p className="access-full" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={18} aria-hidden="true" />
+              <span>Admin access — create events, post announcements, manage members and export reports.</span>
+            </p>
           ) : (
-            <p className="access-limited">📌 Limited Access — scan QR for your section/year only.</p>
+            <p className="access-limited" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Check size={18} aria-hidden="true" />
+              <span>Officer access — scan attendance, review requests and export reports.</span>
+            </p>
           )}
           <p className="access-detail">Roles: {roles.length ? roles.join(', ') : 'None'}</p>
         </div>
@@ -525,10 +543,12 @@ async function downloadReport(report: SavedReport) {
           <div className="modal-content modal-large">
             <div className="modal-head">
               <h2 id="createEventTitle">Create event</h2>
-              <button type="button" className="close" aria-label="Close" onClick={() => setModalOpen(false)}>×</button>
+              <button type="button" className="close" aria-label="Close" onClick={() => setModalOpen(false)}>
+                <X aria-hidden="true" />
+              </button>
             </div>
             <div className="modal-body">
-              <form onSubmit={createEvent}>
+              <form onSubmit={(e) => { void createEvent(e) }}>
                 <div className="form-row">
                   <div className="form-group">
                     <label htmlFor="eventName">Event Name *</label>
@@ -652,24 +672,4 @@ async function downloadReport(report: SavedReport) {
       )}
     </div>
   )
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  document.body.append(anchor)
-  anchor.click()
-  anchor.remove()
-  URL.revokeObjectURL(url)
-}
-
-function escapeHtml(value: string) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll('\'', '&#039;')
 }

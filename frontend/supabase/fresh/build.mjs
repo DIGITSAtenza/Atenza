@@ -13,7 +13,7 @@ const files = [
   '024_profile_registration.sql', '025_scan_codes.sql',
 ]
 const sql = files.map(name => {
-  const body = read(name === 'permissions.sql' ? name : '../migrations/' + name).replace(/^(BEGIN|COMMIT);\s*$/gim, '')
+  const body = read(name === 'permissions.sql' ? name : '../migrations/' + name).replaceAll(/^(BEGIN|COMMIT);\s*$/gim, '')
   return `-- ${name}\n${body}`
 })
 writeFileSync(new URL('atenza-init.sql', import.meta.url),

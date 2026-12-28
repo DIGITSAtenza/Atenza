@@ -195,6 +195,13 @@ export function canUseOfficerTools(p: UserProfile | null, roles: string[]): bool
   return isAdmin(p) || roles.some((role) => ADMIN_PANEL_ROLES.includes(role) || DIGITS_OFFICER_ROLES.includes(role))
 }
 
+export function managementRedirect(p: UserProfile | null, roles: string[]): '/scan' | '/' | null {
+  if (canUseOfficerTools(p, roles) && !isRepresentativeOnly(p, roles)) {
+    return null
+  }
+  return isRepresentativeOnly(p, roles) ? '/scan' : '/'
+}
+
 export function fullName(p: UserProfile | null): string {
   return p ? `${p.first_name} ${p.last_name}`.trim() : ''
 }

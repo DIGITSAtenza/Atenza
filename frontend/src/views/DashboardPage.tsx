@@ -7,9 +7,12 @@ import { FeedContext } from '../components/FeedTools'
 import Modal from '../components/Modal'
 import Poster from '../preview/Poster'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
-import { studentEvents, type StudentEvent } from '../lib/studentEvents'
+import { FINANCE_ENABLED } from '../lib/features'
+import { studentEvents } from '../lib/studentEvents'
+import type { StudentEvent } from '../lib/studentEvents'
 import { supabase } from '../lib/supabase'
-import { SESSION_LABELS, type UserProfile, type Announcement, type AttendanceRecord, type Notification } from '../lib/types'
+import { SESSION_LABELS } from '../lib/types'
+import type { Announcement, AttendanceRecord, Notification, UserProfile } from '../lib/types'
 import './campus-home.css'
 
 const filters = ['All', 'Announcements', 'Events', 'Saved']
@@ -19,7 +22,6 @@ type Scan = Pick<AttendanceRecord, 'id' | 'event_id' | 'session_type' | 'scan_ti
 type Entry = { key: string; event?: StudentEvent; post?: Post }
 const dateLabel = (day:string) => new Date(`${day}T12:00:00+08:00`).toLocaleDateString('en-US',{timeZone:'Asia/Manila',year:'numeric',month:'long',day:'numeric'})
 const eventPath = (e:StudentEvent) => `/events/${encodeURIComponent(e.event_id)}`
-const finance = import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true'
 
 function useMarks(key:string) {
   const [marks,setMarks] = useState<string[]>(()=>{
@@ -99,7 +101,7 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
   const visible = postId ? announcements.filter(a=>String(a.post?.id)===postId) : filter==='Saved' ? all.filter(a=>saved.marks.includes(a.key)) :
     filter==='Announcements' ? announcements : filter==='Events' ? calendar : all
   const logo = digits ? '/img/digits-nav-logo.svg' : '/atenza.svg'
-  const retry = <button className="btn" onClick={()=>setAttempt(n=>n+1)}>Retry</button>
+  const retry = <button type="button" className="btn" onClick={()=>setAttempt(n=>n+1)}>Retry</button>
   const art = (e:StudentEvent) => <Poster title={e.event_name} organization={digits ? 'DIGITS / LNU' : orgName} year={e.event_date.slice(0,4)} />
   const side = <>
     <section className="campus-panel">
@@ -114,10 +116,10 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
       <h2>Reminders</h2>
       {noteError && <p role="alert">Couldn’t update reminders. {retry}</p>}
       {notes.map(n=><Link key={n.id} className="campus-event" to="/notifications"><CalendarDays /><span><b>{n.title}</b><small>{n.message}</small></span></Link>)}
-      {notes.length>0 && <button className="feed-read" disabled={saving} onClick={()=>void markRead()}>Mark these reminders as read</button>}
+      {notes.length>0 && <button type="button" className="feed-read" disabled={saving} onClick={()=>{ void markRead() }}>Mark these reminders as read</button>}
       {!notes.length && first && <Link className="campus-event" to={eventPath(first)}><CalendarDays /><span><b>{first.event_name} · {dateLabel(first.event_date)}</b><small>Have your ID ready for attendance.</small></span></Link>}
-      {finance && <Link className="campus-event" to="/finance/desk"><Wallet /><span><b>Semester clearance</b><small>Check your financial standing.</small></span></Link>}
-      {!finance && !notes.length && !first && !noteError && <p>No reminders right now.</p>}
+      {FINANCE_ENABLED && <Link className="campus-event" to="/finance/desk"><Wallet /><span><b>Semester clearance</b><small>Check your financial standing.</small></span></Link>}
+      {!FINANCE_ENABLED && !notes.length && !first && !noteError && <p>No reminders right now.</p>}
     </section>
     <small>{orgName} · {today.slice(0,4)}</small>
   </>
@@ -126,7 +128,7 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
       {canScan && <Link className="feed-scan" to="/scan"><ScanLine /> Scan attendance</Link>}
     </div>
     <div className="feed-filters" role="group" aria-label="Filter campus feed">
-      {filters.map(f=><button key={f} aria-pressed={!postId && filter===f} onClick={()=>setParams(f==='All'?{}:{view:f},{replace:true})}>{f}</button>)}
+      {filters.map(f=><button type="button" key={f} aria-pressed={!postId && filter===f} onClick={()=>setParams(f==='All'?{}:{view:f},{replace:true})}>{f}</button>)}
     </div>
     {filter==='attendance' && <div className="campus-home"><Attendance key={filter} profile={profile} total={events?total:null} expanded /></div>}
     {posts===null && <p role="alert">Couldn’t load announcements. {retry}</p>}
@@ -143,16 +145,16 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
           <div><b>{orgName} Official <BadgeCheck /></b><small>{post ? `${post.created_at ? `${manilaTimestamp(post.created_at)} · ` : ''}Announcement` : 'Event'}</small></div>
           {featured && <span className="feed-pin"><Pin />Pinned</span>}
           {post && post.priority !== 'normal' && <span className="feed-pin">{post.priority}</span>}
-          <button aria-pressed={bookmarked} aria-label={bookmarked?'Remove from saved':'Save post'} onClick={()=>saved.toggle(key)}><Bookmark fill={bookmarked?'currentColor':'none'} /></button>
+          <button type="button" aria-pressed={bookmarked} aria-label={bookmarked?'Remove from saved':'Save post'} onClick={()=>saved.toggle(key)}><Bookmark fill={bookmarked?'currentColor':'none'} /></button>
         </div>
         <div className="feed-copy"><h2>{post?.title ?? event?.event_name}</h2><p>{post ? post.message : event?.description}</p></div>
-        {featured && event && <button className="feed-art" aria-label="Expand event poster" onClick={()=>setExpanded(event)}>{art(event)}</button>}
+        {featured && event && <button type="button" className="feed-art" aria-label="Expand event poster" onClick={()=>setExpanded(event)}>{art(event)}</button>}
         {event && <div className="feed-event feed-line">
           <div><b><CalendarDays />{dateLabel(event.event_date)}</b><small><MapPin />{event.venue || 'Venue to be confirmed'}</small></div>
           <Link className="btn btn-primary" to={eventPath(event)}>View event <ArrowRight /></Link>
         </div>}
         <div className="feed-actions feed-line">
-          <button aria-pressed={liked} onClick={()=>likes.toggle(key)}><Heart fill={liked?'currentColor':'none'} />{liked?'Liked':'Like'}</button>
+          <button type="button" aria-pressed={liked} onClick={()=>likes.toggle(key)}><Heart fill={liked?'currentColor':'none'} />{liked?'Liked':'Like'}</button>
           {event && upcoming.includes(event) ? <Link to={`/my-qr?event_id=${encodeURIComponent(event.event_id)}`}><QrCode />Show QR</Link> : <Link to="/announcements">All announcements</Link>}
         </div>
       </article>
@@ -161,7 +163,7 @@ function CampusHome({ profile, canScan }: { profile: UserProfile; canScan: boole
     <div className="feed-mobile-side">{side}</div>
     {filter!=='attendance' && <div className="campus-home"><Attendance profile={profile} total={events?total:null} /></div>}
     {expanded && <Modal titleId="poster-title" dismiss={()=>setExpanded(undefined)}><div className="modal-content feed-expanded">
-      <div className="feed-line"><h2 id="poster-title">{expanded.event_name}</h2><button aria-label="Close poster" className="campus-round" onClick={()=>setExpanded(undefined)}><X /></button></div>
+      <div className="feed-line"><h2 id="poster-title">{expanded.event_name}</h2><button type="button" aria-label="Close poster" className="campus-round" onClick={()=>setExpanded(undefined)}><X /></button></div>
       {art(expanded)}
     </div></Modal>}
   </div>
@@ -197,7 +199,7 @@ export function Attendance({ profile, total, expanded=false }: { profile: UserPr
   return <details open={open} className="home-paper" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary><History /> My attendance</summary>
     {records === undefined ? <p role="status">Loading attendance…</p> : records === null ?
-      <p role="alert">Couldn’t load your attendance. <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p> : <>
+      <p role="alert">Couldn’t load your attendance. <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p> : <>
         <p>Total events: {total ?? '—'}</p>
         <div className="home-row">{['Present', 'Late', 'Incomplete', 'Absent'].map(label =>
           <span key={label}>{label}: <b>{counts[label.toLowerCase()] ?? 0}</b></span>)}</div>

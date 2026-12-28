@@ -11,8 +11,8 @@ function toggleTheme() {
 export default function ThemeToggle() {
   return (
     <button type="button" className="nav-tool theme-toggle" aria-label="Switch between light and dark mode" onClick={toggleTheme}>
-      <span className="to-dark"><Moon /></span>
-      <span className="to-light"><Sun /></span>
+      <span className="to-dark" aria-hidden="true"><Moon /></span>
+      <span className="to-light" aria-hidden="true"><Sun /></span>
     </button>
   )
 }

@@ -29,7 +29,16 @@ jobs:
       - run: npm run lint
       - run: npx --no-install tsc --noEmit
       - run: npm run test
-      - run: npm run build
+      - name: Build production configuration
+        env:
+          PUBLIC_STAGING: 'false'
+          VITE_FINANCE_FOUNDATIONS: 'false'
+        run: npm run build
+      - name: Build staging configuration
+        env:
+          PUBLIC_STAGING: 'true'
+          VITE_FINANCE_FOUNDATIONS: 'true'
+        run: npm run build
 
   backend:
     runs-on: ubuntu-latest

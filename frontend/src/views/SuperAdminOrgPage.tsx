@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Building2, Lock, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { apiConfigured, apiRequest } from '../lib/api'
+import { tableWrap } from '../lib/ui'
 import { isSuperAdmin } from '../lib/types'
 import { supabase } from '../lib/supabase'
 
@@ -56,7 +58,9 @@ export default function SuperAdminOrgPage() {
   const [addingMember, setAddingMember] = useState(false)
 
   const loadOrg = useCallback(async () => {
-    if (!Number.isInteger(id) || id <= 0) return
+    if (!Number.isInteger(id) || id <= 0) {
+      return
+    }
     setLoading(true)
     setError(null)
     const [{ data: orgRow, error: orgErr }, { data: memberRows, error: memberErr }] = await Promise.all([
@@ -65,17 +69,26 @@ export default function SuperAdminOrgPage() {
         .from('memberships')
         .select('user_id, is_admin, status, users:users(student_id, first_name, last_name, section, year_level, is_active)')
         .eq('org_id', id)
-        .order('user_id', { ascending: true }),
+        .order('user_id', { ascending: true })
+        .returns<Member[]>(),
     ])
-    if (orgErr) setError(orgErr.message)
-    else setOrg((orgRow as Org) ?? null)
-    if (memberErr) setError(memberErr.message)
-    else setMembers((memberRows ?? []) as unknown as Member[])
+    if (orgErr) {
+      setError(orgErr.message)
+    } else {
+      setOrg((orgRow as Org | null) ?? null)
+    }
+    if (memberErr) {
+      setError(memberErr.message)
+    } else {
+      setMembers(memberRows ?? [])
+    }
     setLoading(false)
   }, [id])
 
   useEffect(() => {
-    if (superAdmin) void loadOrg()
+    if (superAdmin) {
+      void loadOrg()
+    }
   }, [superAdmin, loadOrg])
 
   const activeMembers = useMemo(() => members.filter((m) => m.status === 'active'), [members])
@@ -87,7 +100,7 @@ export default function SuperAdminOrgPage() {
   if (!superAdmin) {
     return (
       <div className="empty-state">
-        <div className="empty-state-icon">🔒</div>
+        <div className="empty-state-icon"><Lock aria-hidden="true" /></div>
         <p><strong>Super admin only</strong><br />This console is restricted to platform super admins.</p>
       </div>
     )
@@ -96,7 +109,7 @@ export default function SuperAdminOrgPage() {
   if (!Number.isInteger(id) || id <= 0) {
     return (
       <div className="empty-state">
-        <div className="empty-state-icon">🏢</div>
+        <div className="empty-state-icon"><Building2 aria-hidden="true" /></div>
         <p><strong>Invalid organization</strong><br />Choose an organization from the console.</p>
         <Link to="/super-admin" className="btn btn-sm btn-primary">All Organizations</Link>
       </div>
@@ -104,15 +117,22 @@ export default function SuperAdminOrgPage() {
   }
 
   async function toggleActive() {
-    if (!org) return
+    if (!org) {
+      return
+    }
+    const action = org.is_active ? 'Deactivate' : 'Activate'
+    if (!window.confirm(`${action} organization "${org.name}" (${org.slug})?`)) {
+      return
+    }
     setError(null)
     setNotice(null)
     const { error: err } = await supabase.rpc('set_organization_active', {
       p_org_id: org.id,
       p_active: !org.is_active,
     })
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice(`Organization ${org.is_active ? 'deactivated' : 'activated'}.`)
       await loadOrg()
     }
@@ -169,8 +189,9 @@ export default function SuperAdminOrgPage() {
       p_is_admin: memberAdmin,
     })
     setAddingMember(false)
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice(`${memberSid.trim()} added to the organization.`)
       setMemberSid('')
       setMemberAdmin(false)
@@ -179,6 +200,14 @@ export default function SuperAdminOrgPage() {
   }
 
   async function setAdmin(member: Member) {
+    const sid = member.users?.student_id ?? String(member.user_id)
+    const targetName = member.users ? `${member.users.last_name}, ${member.users.first_name} (${sid})` : sid
+    const promptText = member.is_admin
+      ? `Demote ${targetName} from organization admin to regular member?`
+      : `Promote ${targetName} to organization admin?`
+    if (!window.confirm(promptText)) {
+      return
+    }
     setError(null)
     setNotice(null)
     const { error: err } = await supabase.rpc('set_membership_admin', {
@@ -186,34 +215,37 @@ export default function SuperAdminOrgPage() {
       p_user_id: member.user_id,
       p_is_admin: !member.is_admin,
     })
-    if (err) setError(err.message)
-    else {
-      setNotice(`${member.users?.student_id ?? member.user_id} ${member.is_admin ? 'demoted' : 'promoted'}.`)
+    if (err) {
+      setError(err.message)
+    } else {
+      setNotice(`${sid} ${member.is_admin ? 'demoted' : 'promoted'}.`)
       await loadOrg()
     }
   }
 
   async function removeMember(member: Member) {
     const sid = member.users?.student_id ?? String(member.user_id)
-    if (!window.confirm(`Remove ${sid} from this organization?`)) return
+    if (!window.confirm(`Remove ${sid} from this organization?`)) {
+      return
+    }
     setError(null)
     setNotice(null)
     const { error: err } = await supabase.rpc('remove_org_member', {
       p_org_id: id,
       p_user_id: member.user_id,
     })
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice(`${sid} removed.`)
       await loadOrg()
     }
   }
 
   return (
-    <div className="admin-container">
-      <div className="admin-header">
+    <div className="campus-task campus-management">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Platform</div>
           <h1>{org?.name ?? 'Organization'} <span className="muted small">({org?.slug ?? id})</span></h1>
           <p className="welcome-sub">
             {org ? (
@@ -230,18 +262,18 @@ export default function SuperAdminOrgPage() {
             )}
           </p>
         </div>
-        <div className="admin-header-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => void toggleActive()} disabled={!org}>
+        <div className="header-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => { void toggleActive() }} disabled={!org}>
             {org?.is_active ? 'Deactivate Organization' : 'Activate Organization'}
           </button>
-          <Link to="/super-admin" className="btn btn-secondary">← All Organizations</Link>
+          <Link to="/super-admin" className="btn btn-ghost">← All Organizations</Link>
         </div>
-      </div>
+      </section>
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
       {notice && <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>}
 
-      <div className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Create Org Admin</h2>
         </div>
@@ -249,7 +281,7 @@ export default function SuperAdminOrgPage() {
           Professors/officers have no student ID — a login ID is assigned automatically (ADMIN002, ADMIN003, …).
           An org must have an admin before other members can be added.
         </p>
-        <form className="prov-form" onSubmit={createOrgAdmin}>
+        <form className="prov-form" onSubmit={(e) => { void createOrgAdmin(e) }}>
           <div className="form-row">
             <label htmlFor="first_name">First name</label>
             <input id="first_name" type="text" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
@@ -290,13 +322,13 @@ export default function SuperAdminOrgPage() {
             Set <code>VITE_API_BASE</code> to the Hono Worker URL to enable Auth account creation.
           </p>
         )}
-      </div>
+      </section>
 
-      <div className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Add Member</h2>
         </div>
-        <form className="prov-form" onSubmit={addMember}>
+        <form className="prov-form" onSubmit={(e) => { void addMember(e) }}>
           <div className="form-row">
             <label htmlFor="student_id">Student ID</label>
             <input
@@ -317,20 +349,20 @@ export default function SuperAdminOrgPage() {
             {addingMember ? 'Adding…' : 'Add Member'}
           </button>
         </form>
-      </div>
+      </section>
 
-      <div className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Members ({members.length})</h2>
           {loading && <span className="small muted">Loading…</span>}
         </div>
         {members.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">👥</div>
+            <div className="empty-state-icon"><Users aria-hidden="true" /></div>
             <p><strong>No members yet</strong><br />Create an org admin or add an existing student.</p>
           </div>
         ) : (
-          <div className="table-responsive">
+          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Organization members" tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -368,10 +400,10 @@ export default function SuperAdminOrgPage() {
                     </td>
                     <td>
                       <div className="action-buttons">
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => void setAdmin(m)}>
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => { void setAdmin(m) }}>
                           {m.is_admin ? 'Demote' : 'Make Admin'}
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void removeMember(m)}>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => { void removeMember(m) }}>
                           Remove
                         </button>
                       </div>
@@ -382,7 +414,7 @@ export default function SuperAdminOrgPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }

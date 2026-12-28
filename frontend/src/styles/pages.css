@@ -92,19 +92,6 @@
 .qr-instructions li { padding: 6px 0; padding-left: 24px; position: relative; color: #4a3a3a; }
 .qr-instructions li::before { content: "📌"; position: absolute; left: 0; color: #ffd700; }
 
-/* --- Dashboard picker (templates/dashboard_picker.html) ------------------- */
-.picker-container { max-width: 860px; margin: 0 auto; padding: 24px 0; }
-.picker-header { text-align: center; margin-bottom: 28px; }
-.picker-header h1 { color: var(--maroon-900); font-size: 26px; font-weight: 800; margin: 6px 0 4px; }
-.picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-.picker-card { background: var(--surface); border: 2px solid var(--border); border-radius: 18px; padding: 28px 24px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-.picker-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0, 0, 0, .12); border-color: var(--gold); }
-.picker-officer { border-color: var(--gold-border); background: linear-gradient(180deg, #fffdf5 0%, var(--surface) 100%); }
-.picker-icon { font-size: 40px; }
-.picker-title { font-size: 19px; font-weight: 800; color: var(--maroon-900); }
-.picker-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.picker-cta { margin-top: auto; font-size: 13px; font-weight: 800; color: var(--maroon); }
-
 /* --- Analytics screen (templates/analytics.html) -------------------------- */
 .analytics-page { container-type:inline-size; font-variant-numeric:tabular-nums }
 .analytics-page .stat-info { flex:1 1 90px; min-width:0; overflow-wrap:anywhere }
@@ -153,11 +140,11 @@
 .nav-org-switch select {
   width: 100%;
   padding: 8px 10px;
-  font-family: var(--font-pixel);
-  font-size: 16px;
-  color: var(--gold);
+  font-family: var(--font);
+  font-size: 14px;
+  color: var(--campus-ink, var(--ink));
   background: transparent;
-  border: 2px solid rgba(255, 215, 0, 0.35);
+  border: 2px solid var(--border-2);
   cursor: pointer;
 }
 .nav-org-switch select:disabled { opacity: 0.6; cursor: progress; }
@@ -210,9 +197,9 @@
 
 .prov-form label {
   font-weight: 600;
-  color: var(--maroon-900);
+  color: var(--campus-ink, var(--ink));
   font-size: 14px;
-  font-family: var(--font-pixel);
+  font-family: var(--font);
 }
 
 .prov-form input[type="text"],

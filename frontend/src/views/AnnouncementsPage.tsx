@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
+import NotificationList from '../features/notifications/NotificationList'
 import { supabase } from '../lib/supabase'
 import { canPostAnnouncements } from '../lib/types'
 import type { Announcement, Notification } from '../lib/types'
@@ -25,6 +27,7 @@ export default function AnnouncementsPage() {
   const [events, setEvents] = useState<{ event_id: string; event_name: string; event_date: string }[]>([])
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [markingRead, setMarkingRead] = useState(false)
   const [pushMsg, setPushMsg] = useState<string | null>(null)
   const [form, setForm] = useState({ event_id: '', title: '', message: '', priority: 'normal' })
 
@@ -45,11 +48,18 @@ export default function AnnouncementsPage() {
             .limit(30)
         : Promise.resolve({ data: [], error: null }),
     ])
-    if (annRes.error) setError(annRes.error.message)
-    else setItems((annRes.data ?? []) as AnnouncementRow[])
+    if (annRes.error) {
+      setError(annRes.error.message)
+    } else {
+      setItems((annRes.data ?? []) as AnnouncementRow[])
+    }
     setEvents((eventsRes.data ?? []) as { event_id: string; event_name: string; event_date: string }[])
-    setNotifs((notifRes.data ?? []) as Notification[])
-  }, [profile?.id])
+    if (notifRes.error) {
+      setError(notifRes.error.message)
+    } else {
+      setNotifs((notifRes.data ?? []) as Notification[])
+    }
+  }, [profile])
 
   useEffect(() => {
     void load()
@@ -76,7 +86,7 @@ export default function AnnouncementsPage() {
     }
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
-        new Notification(`📢 ${form.title.trim()}`, { body: form.message || `New announcement for ${form.event_id}` })
+        new Notification(form.title.trim(), { body: form.message || `New announcement for ${form.event_id}` })
       } catch {
         /* push is best-effort */
       }
@@ -96,11 +106,25 @@ export default function AnnouncementsPage() {
   }
 
   async function markAllRead() {
-    if (!profile) return
-    await supabase.from('notifications').update({ is_read: 1 }).eq('user_id', profile.id)
+    if (!profile || markingRead) {
+      return
+    }
+    setMarkingRead(true)
+    setError(null)
+    const { error: updateError } = await supabase
+      .from('notifications')
+      .update({ is_read: 1 })
+      .eq('user_id', profile.id)
+    setMarkingRead(false)
+    if (updateError) {
+      setError(`Could not mark notifications as read: ${updateError.message}. Please try again.`)
+      return
+    }
     window.dispatchEvent(new Event('atenza:notifications-read'))
     setNotifs((prev) => prev.map((n) => ({ ...n, is_read: 1 })))
   }
+
+  const unreadCount = notifs.filter((n) => !n.is_read).length
 
   return (
     <div className="campus-task campus-inbox">
@@ -109,7 +133,7 @@ export default function AnnouncementsPage() {
           <h1>Announcements</h1>
         </div>
         <div className="header-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => void enablePush()}>
+          <button className="btn btn-ghost" type="button" onClick={() => { void enablePush() }}>
             Enable notifications
           </button>
           {canPost && (
@@ -139,7 +163,7 @@ export default function AnnouncementsPage() {
             items.map((a) => (
               <article key={a.id}>
                 <div className="task-heading">
-                  <strong style={{ color: 'var(--maroon)' }}>{a.title}</strong>
+                  <strong style={{ color: 'var(--campus-accent, var(--maroon))' }}>{a.title}</strong>
                   <span className={`status-badge ${PRIORITY_CLASS[a.priority] ?? 'status-present'}`}>{a.priority}</span>
                 </div>
                 {a.message && <p className="small muted" style={{ margin: '6px 0' }}>{a.message}</p>}
@@ -162,33 +186,16 @@ export default function AnnouncementsPage() {
       <section className="events-section">
         <div className="section-header">
           <h2>Your notifications</h2>
-          <button className="btn btn-sm btn-ghost" type="button" onClick={() => void markAllRead()}>
-            Mark all read
+          <button
+            className="btn btn-sm btn-ghost"
+            type="button"
+            disabled={markingRead || unreadCount === 0}
+            onClick={() => { void markAllRead() }}
+          >
+            {markingRead ? 'Updating…' : 'Mark all read'}
           </button>
         </div>
-        <div style={{ display: 'grid', gap: 8 }}>
-          {notifs.length === 0 ? (
-            <p className="small muted" style={{ textAlign: 'center', padding: 12 }}>No notifications</p>
-          ) : (
-            notifs.map((n) => (
-              <div
-                key={n.id}
-                style={{
-                  padding: '10px 12px',
-                  border: `1px solid ${n.is_read ? 'var(--border)' : 'var(--gold-border)'}`,
-                  borderRadius: 10,
-                  background: n.is_read ? 'white' : 'var(--gold-soft)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <strong style={{ fontSize: 13 }}>{n.title}</strong>
-                  <span className="small muted">{n.created_at?.slice(0, 16) || ''}</span>
-                </div>
-                {n.message && <p className="small muted" style={{ margin: '4px 0 0' }}>{n.message}</p>}
-              </div>
-            ))
-          )}
-        </div>
+        <NotificationList items={notifs} emptyMessage="No notifications yet." />
       </section>
 
       {canPost && showForm && (
@@ -196,10 +203,12 @@ export default function AnnouncementsPage() {
           <div className="modal-content">
             <div className="modal-head">
               <h2 id="announcementTitle">New announcement</h2>
-              <button className="close" type="button" onClick={() => setShowForm(false)} aria-label="Close">×</button>
+              <button className="close" type="button" onClick={() => setShowForm(false)} aria-label="Close">
+                <X aria-hidden="true" />
+              </button>
             </div>
             <div className="modal-body">
-              <form onSubmit={post}>
+              <form onSubmit={(e) => { void post(e) }}>
                 <div className="form-group">
                   <label htmlFor="annEvent">Event *</label>
                   <select

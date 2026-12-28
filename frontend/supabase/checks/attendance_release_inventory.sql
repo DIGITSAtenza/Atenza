@@ -16,5 +16,6 @@ from functions cross join lateral (values
   ('032 stations',station is not null and to_regclass('atenza_reviews.stations') is not null),
   ('033 station enforcement',position('AT423' in scan)>0 and position('operator_lock_active' in station)>0 and exists(select from pg_trigger where tgrelid=to_regclass('atenza_reviews.stations') and tgname='prevent_locked_close' and tgenabled in ('O','A'))),
   ('033 correction persistence',position('atenza_reviews.cases' in summary)>0),
-  ('033 ledger holds',position('attendanceHolds' in journal)>0)
+  ('033 ledger holds',position('attendanceHolds' in journal)>0),
+  ('034 non-digits clearance',position('o.slug<>''digits''' in journal)>0)
 ) checks(check_name,present) order by check_name;

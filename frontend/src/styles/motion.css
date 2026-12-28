@@ -71,7 +71,7 @@
 }
 
 @media (prefers-reduced-motion:reduce) {
-  body :is(.qr-result,.spinner) { animation:none }
-  body :is(.btn,.year-tab,.auth-pixel-reset,.close,.action-card,.quick-link,.picker-card) { transition:none }
-  .picker-card:hover { transform:none }
+  body :is(.qr-result,.spinner,.flash-message,.modal-content,.sidebar-backdrop,.sidebar,.theme-toggle > span,.landing-hero h1,.landing-hero p,.landing-hero .header-actions,.steps article) { animation:none }
+  body :is(.btn,.year-tab,.close,.action-card,.quick-link,.nav-link,.nav-tool,.theme-toggle,.campus-navlink,.campus-round,.campus-account,.campus-choice__option) { transition:none }
+  :is(.action-card,.quick-link):hover,:is(.btn,.nav-tool,.nav-link,.action-card,.quick-link):active { transform:none }
 }

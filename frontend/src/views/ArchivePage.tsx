@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Archive, Download, FileText, RotateCcw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { saveEventStatus } from '../lib/eventStatus'
-import { canUseOfficerTools } from '../lib/types'
+import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import { tableWrap } from '../lib/ui'
+import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
 interface ArchivedEvent {
   event_id: string
@@ -24,32 +27,22 @@ interface Row {
   status: string
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
-}
-
 async function fetchEventRows(eventId: string): Promise<Row[]> {
   const { data, error } = await supabase
     .from('attendance')
     .select('attendance_date, scan_time, student_name, section, session_type, status')
     .eq('event_id', eventId)
     .order('student_name', { ascending: true })
-  if (error) throw new Error(error.message)
+  if (error) {
+    throw new Error(error.message)
+  }
   return (data ?? []) as Row[]
 }
 
 export default function ArchivePage() {
   const { profile, roles } = useAuth()
-  const canManage = canUseOfficerTools(profile, roles)
+  const isOfficer = canUseOfficerTools(profile, roles)
+  const canManageEvents = canCreateEvents(profile, roles)
 
   const [events, setEvents] = useState<ArchivedEvent[]>([])
   const [loading, setLoading] = useState(false)
@@ -57,22 +50,34 @@ export default function ArchivePage() {
   const [busy, setBusy] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!profile) return
+    if (!profile) {
+      return
+    }
+    let active = true
     setLoading(true)
-    supabase
+    void supabase
       .from('events')
       .select('event_id, event_name, event_date, venue, status, has_am_session, has_pm_session')
       .in('status', ['completed', 'cancelled'])
       .order('event_date', { ascending: false })
       .then(({ data, error: e }) => {
-        if (e) setError(e.message)
-        else setEvents((data ?? []) as ArchivedEvent[])
+        if (!active) {
+          return
+        }
+        if (e) {
+          setError(e.message)
+        } else {
+          setEvents((data ?? []) as ArchivedEvent[])
+        }
         setLoading(false)
       })
-  }, [profile?.id])
+    return () => { active = false }
+  }, [profile])
 
   async function reactivate(eventId: string) {
-    if (!window.confirm(`Reactivate ${eventId} to upcoming?`)) return
+    if (!window.confirm(`Reactivate ${eventId} to upcoming?`)) {
+      return
+    }
     setError(null)
     setBusy(eventId)
     const e = await saveEventStatus(eventId, 'upcoming')
@@ -94,7 +99,7 @@ export default function ArchivePage() {
         header.join(','),
         ...rows.map((row) =>
           [row.attendance_date ?? '', row.scan_time ?? '', row.student_name, row.section, row.session_type, row.status]
-            .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+            .map((value) => csvCell(value))
             .join(',')
         ),
       ].join('\n')
@@ -112,7 +117,9 @@ export default function ArchivePage() {
     try {
       const rows = await fetchEventRows(eventId)
       const win = window.open('', '_blank')
-      if (!win) throw new Error('Allow pop-ups to open the printable report.')
+      if (!win) {
+        throw new Error('Allow pop-ups to open the printable report.')
+      }
       const body = rows
         .map(
           (row) =>
@@ -139,22 +146,21 @@ export default function ArchivePage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <section className="welcome-section">
+    <div className="campus-task campus-management">
+      <section className="task-heading">
         <div>
-          <div className="kicker">History</div>
           <h1>Archive</h1>
-          <p className="welcome-sub">Completed &amp; cancelled events — kept out of main dashboards, still exportable</p>
+          <p className="welcome-sub">Completed and cancelled events — kept out of main feeds, still exportable</p>
         </div>
         <div className="header-actions">
-          <Link to="/" className="btn btn-ghost">← Dashboard</Link>
-          <Link to="/officer" className="btn btn-ghost">Officer Hub</Link>
+          <Link to="/" className="btn btn-ghost">← Home</Link>
+          {isOfficer && <Link to="/officer" className="btn btn-ghost">Management center</Link>}
         </div>
       </section>
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
 
-      <section className="events-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Completed / Cancelled</h2>
           <span className="badge badge-muted">{events.length} total</span>
@@ -162,7 +168,7 @@ export default function ArchivePage() {
         {loading ? (
           <p className="small muted">Loading…</p>
         ) : events.length > 0 ? (
-          <div className="table-responsive">
+          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Archived events" tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -178,7 +184,7 @@ export default function ArchivePage() {
                 {events.map((e) => (
                   <tr key={e.event_id}>
                     <td>
-                      <strong style={{ color: 'var(--maroon)' }}>{e.event_name}</strong>
+                      <strong style={{ color: 'var(--campus-accent, var(--maroon))' }}>{e.event_name}</strong>
                       <br />
                       <span className="small muted" style={{ fontFamily: 'monospace' }}>{e.event_id}</span>
                     </td>
@@ -196,26 +202,26 @@ export default function ArchivePage() {
                           type="button"
                           className="btn btn-sm btn-ghost"
                           disabled={busy === `csv-${e.event_id}`}
-                          onClick={() => void exportCsv(e.event_id)}
+                          onClick={() => { void exportCsv(e.event_id) }}
                         >
-                          Excel
+                          <Download size={15} aria-hidden="true" /> Excel
                         </button>
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
                           disabled={busy === `pdf-${e.event_id}`}
-                          onClick={() => void exportPdf(e.event_id, e.event_name)}
+                          onClick={() => { void exportPdf(e.event_id, e.event_name) }}
                         >
-                          PDF
+                          <FileText size={15} aria-hidden="true" /> PDF
                         </button>
-                        {canManage && (
+                        {canManageEvents && (
                           <button
                             type="button"
                             className="btn btn-sm btn-primary"
                             disabled={busy === e.event_id}
-                            onClick={() => void reactivate(e.event_id)}
+                            onClick={() => { void reactivate(e.event_id) }}
                           >
-                            ↩ Reactivate
+                            <RotateCcw size={15} aria-hidden="true" /> Reactivate
                           </button>
                         )}
                       </div>
@@ -227,24 +233,24 @@ export default function ArchivePage() {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-state-icon">🗄️</div>
+            <div className="empty-state-icon"><Archive aria-hidden="true" /></div>
             <p>
               <strong>No archived events</strong>
               <br />
-              When you mark an event <code>completed</code> or <code>cancelled</code> it moves here — still exportable via Excel/PDF.
+              When an event is marked <code>completed</code> or <code>cancelled</code> it moves here and stays exportable via Excel or PDF.
             </p>
-            <Link to="/officer" className="btn btn-sm btn-primary">Create / Manage Events</Link>
+            {canManageEvents && <Link to="/events" className="btn btn-sm btn-primary">Manage events</Link>}
           </div>
         )}
       </section>
 
-      <section className="events-section" style={{ background: 'var(--gold-soft)', borderColor: 'var(--gold-border)' }}>
-        <h3 style={{ color: 'var(--maroon)', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How status works</h3>
+      <section className="task-paper">
+        <h3 style={{ color: 'var(--campus-accent, var(--maroon))', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How status works</h3>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>
-          Dashboards show only <span className="status-badge status-upcoming">upcoming</span> +{' '}
-          <span className="status-badge status-active">active</span> sorted by <code>event_date</code> — so newly created
-          events appear instantly for everyone. Mark <code>completed</code>/<code>cancelled</code> to archive (hides from
-          dashboards). Analytics &amp; reports keep date windows for trends.
+          Dashboards show only <span className="status-badge status-upcoming">upcoming</span> and{' '}
+          <span className="status-badge status-active">active</span> events sorted by <code>event_date</code>, so newly created
+          events appear immediately. Mark an event <code>completed</code> or <code>cancelled</code> to move it to the archive.
+          Analytics and reports keep historical date windows for trends.
         </p>
       </section>
     </div>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Archive, ChevronRight, MapPin, Plus, QrCode } from 'lucide-react'
+import { Archive, ChevronRight, MapPin, Plus, QrCode, X } from 'lucide-react'
 import { Attendance } from './DashboardPage'
 import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
 import Modal from '../components/Modal'
+import { FINANCE_ENABLED } from '../lib/features'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { manilaDate } from '../lib/attendanceDate'
@@ -69,15 +70,15 @@ export default function EventsPage() {
   const location = useLocation()
   const navigate = useNavigate()
   useEffect(() => {
-    if (!canCreate || !location.state?.createEvent) return
+    if (!canCreate || !location.state?.createEvent) { return }
     setForm(f => ({ ...f, event_date: f.event_date || manilaDate() }))
     setShowForm(true)
-    navigate('/events', { replace: true, state: null })
+    void navigate('/events', { replace: true, state: null })
   }, [canCreate, location.state, navigate])
   const [saving, setSaving] = useState(false)
   const orgId = profile?.org_id
   useEffect(() => {
-    if (!orgId) return
+    if (!orgId) { return }
     let active = true
     setFailed(false)
     setEvents(null)
@@ -86,10 +87,10 @@ export default function EventsPage() {
       .order('created_at', { ascending: false })
       .limit(200)
       .then(({ data, count, error }) => {
-        if (!active) return
+        if (!active) { return }
         setTotal(count)
-        if (error) setFailed(true)
-        else setEvents(data ?? [])
+        if (error) { setFailed(true) }
+        else { setEvents(data ?? []) }
       })
     return () => { active = false }
   }, [orgId, reload])
@@ -143,13 +144,13 @@ export default function EventsPage() {
     (events?.some(e => e.event_date === today) ? 'Today' : 'Upcoming')
   const status = STATUS_TABS.find(s => s === params.get('status')) ?? 'all'
   const filtered = (events ?? []).filter(e => {
-    if (status !== 'all' && (e.status ?? 'upcoming') !== status) return false
-    if (period === 'Today') return e.event_date === today
-    if (period === 'Upcoming') return e.event_date > today
-    if (period === 'Past') return e.event_date < today
+    if (status !== 'all' && (e.status ?? 'upcoming') !== status) { return false }
+    if (period === 'Today') { return e.event_date === today }
+    if (period === 'Upcoming') { return e.event_date > today }
+    if (period === 'Past') { return e.event_date < today }
     return true
   })
-  if (period === 'Upcoming') filtered.sort((a, b) => a.event_date.localeCompare(b.event_date))
+  if (period === 'Upcoming') { filtered.sort((a, b) => a.event_date.localeCompare(b.event_date)) }
 
   return (
     <div className="campus-home campus-events">
@@ -158,7 +159,7 @@ export default function EventsPage() {
           {canCreate && (
             <button type="button" className="btn btn-primary" onClick={() => {
               setError(null)
-              if (!form.event_date) setField('event_date', manilaDate())
+              if (!form.event_date) { setField('event_date', manilaDate()) }
               setShowForm(true)
             }}>
               <Plus /> Create event
@@ -166,7 +167,7 @@ export default function EventsPage() {
           )}
       </div>
       <div role="group" className="home-filters" aria-label="Event dates">
-        {periods.map(p => <button key={p} aria-pressed={period === p}
+        {periods.map(p => <button type="button" key={p} aria-pressed={period === p}
           onClick={() => setParams({ period: p, status }, { replace: true })}>{p}</button>)}
       </div>
       <section className="home-paper" aria-label="Event list">
@@ -177,10 +178,10 @@ export default function EventsPage() {
             {STATUS_TABS.map(s => <option key={s} value={s}>{s === 'all' ? 'All statuses' : s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </div>
-        {failed ? <p role="alert">Couldn’t load events. <button className="btn" onClick={() => setReload(n => n + 1)}>Retry</button></p> : !events ? (
+        {failed ? <p role="alert">Couldn’t load events. <button type="button" className="btn" onClick={() => setReload(n => n + 1)}>Retry</button></p> : !events ? (
           <p role="status">Loading events…</p>
         ) : filtered.length === 0 ? (
-          <p role="status">{events.length ? <>No matches. <button className="btn" onClick={() => setParams({ period: 'All' }, { replace: true })}>Show all events</button></> : 'No events have been posted yet.'}</p>
+          <p role="status">{events.length ? <>No matches. <button type="button" className="btn" onClick={() => setParams({ period: 'All' }, { replace: true })}>Show all events</button></> : 'No events have been posted yet.'}</p>
         ) : (
           filtered.map(e => <article className="calendar-entry" key={e.id}>
             <Link className="calendar-link" to={`/events/${encodeURIComponent(e.event_id)}${location.search}`}>
@@ -205,9 +206,9 @@ export default function EventsPage() {
       </section>
       {profile && <Attendance profile={profile} total={total} />}
       {officer && <nav className="home-row" aria-label="Event tools">
-        <Link to="/officer">Officer hub</Link>
+        <Link to="/officer">Management center</Link>
         <Link to="/archive"><Archive /> Archive</Link>
-        {canCreate && import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <Link to="/finance">Event contributions</Link>}
+        {canCreate && FINANCE_ENABLED && <Link to="/finance">Event contributions</Link>}
       </nav>}
 
       {canCreate && showForm && (
@@ -215,10 +216,10 @@ export default function EventsPage() {
           <div className="modal-content modal-large">
             <div className="modal-head">
               <h2 id="createEventTitle">Create event</h2>
-              <button type="button" className="close" aria-label="Close" onClick={() => setShowForm(false)}>×</button>
+              <button type="button" className="close" aria-label="Close" onClick={() => setShowForm(false)}><X /></button>
             </div>
             <div className="modal-body">
-              <form onSubmit={createEvent}>
+              <form onSubmit={(e) => { void createEvent(e) }}>
                 {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
                 <div className="form-row">
                   <div className="form-group">

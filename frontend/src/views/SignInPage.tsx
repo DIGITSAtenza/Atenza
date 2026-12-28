@@ -21,7 +21,9 @@ export default function SignInPage() {
     const err = await googleSignIn()
     // Success navigates away via the OAuth redirect; only failures return here.
     setLoading(false)
-    if (err) setError(err)
+    if (err) {
+      setError(err)
+    }
   }
 
   return (

@@ -3,18 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { Eye, EyeOff } from 'lucide-react'
+import { Check, Eye, EyeOff } from 'lucide-react'
 
 type Mode = 'signin' | 'forgot'
 
-/**
- * Port of `templates/login.html` onto the pixel auth shell.
- *
- * The legacy form posted a Student ID + password; this app authenticates with
- * the Supabase email identity, so the first field is the account email. The
- * chrome (`auth-container-pixel`, `auth-card-pixel`, stars, strip, aux links)
- * is the original one — `styles/legacy.css` supplies every rule.
- */
 export default function LoginPage() {
   const { signIn, googleSignIn, recovery, session } = useAuth()
   const navigate = useNavigate()
@@ -30,8 +22,11 @@ export default function LoginPage() {
   const [googleError, setGoogleError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (recovery) navigate('/reset-password', { replace: true })
-    else if (session) navigate('/', { replace: true })
+    if (recovery) {
+      void navigate('/reset-password', { replace: true })
+    } else if (session) {
+      void navigate('/', { replace: true })
+    }
   }, [recovery, session, navigate])
 
   async function signin(e: React.FormEvent) {
@@ -53,7 +48,9 @@ export default function LoginPage() {
   }
 
   async function resendConfirmation() {
-    if (!unconfirmedEmail) return
+    if (!unconfirmedEmail) {
+      return
+    }
     setError(null)
     setResendSent(false)
     setLoading(true)
@@ -63,8 +60,11 @@ export default function LoginPage() {
       options: { emailRedirectTo: `${window.location.origin}/login` },
     })
     setLoading(false)
-    if (resendError) setError(resendError.message)
-    else setResendSent(true)
+    if (resendError) {
+      setError(resendError.message)
+    } else {
+      setResendSent(true)
+    }
   }
 
   async function forgot(e: React.FormEvent) {
@@ -77,17 +77,29 @@ export default function LoginPage() {
       redirectTo: `${window.location.origin}/reset-password`,
     })
     setLoading(false)
-    if (resetError) setError(resetError.message)
-    else setInfo('If that email exists, a password reset link has been sent.')
+    if (resetError) {
+      setError(resetError.message)
+    } else {
+      setInfo('If that email exists, a password reset link has been sent.')
+    }
+  }
+
+  async function continueWithGoogle() {
+    setGoogleError(null)
+    const err = await googleSignIn()
+    if (err) {
+      setGoogleError(err)
+    }
   }
 
   return (
     <PublicLayout>
       <section className="auth-container" aria-labelledby="login-title">
-
-        <aside className="campus login-art"><div className="kicker">DIGITS Organization</div><h2>Campus attendance,<br /><em>all in one place.</em></h2></aside>
-        <div className="auth-card auth-card-pixel">
-          <div className="auth-header auth-pixel-header">
+        <aside className="campus login-art">
+          <h2>Campus attendance,<br /><em>all in one place.</em></h2>
+        </aside>
+        <div className="auth-card">
+          <div className="auth-header">
             <h1 id="login-title">{mode === 'signin' ? 'Welcome back' : 'Reset your password'}</h1>
             <p>{mode === 'signin' ? 'Sign in to your Atenza account.' : 'Enter the email you registered with.'}</p>
           </div>
@@ -96,13 +108,10 @@ export default function LoginPage() {
           {info && <div className="flash-message flash-success" role="status">{info}</div>}
 
           {mode === 'signin' ? (
-            <form className="auth-form auth-pixel-form" onSubmit={signin}>
-              <div className="form-group auth-pixel-field">
-                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-email">
-                  Email
-                </label>
+            <form className="auth-form" onSubmit={(e) => { void signin(e) }}>
+              <div className="form-group">
+                <label htmlFor="login-email">Email</label>
                 <input
-                  className="auth-pixel-input"
                   id="login-email"
                   type="email"
                   value={email}
@@ -113,13 +122,10 @@ export default function LoginPage() {
                 />
               </div>
 
-              <div className="form-group auth-pixel-field">
-                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-password">
-                  Password
-                </label>
-                <div className="auth-pixel-password">
+              <div className="form-group">
+                <label htmlFor="login-password">Password</label>
+                <div className="auth-password">
                   <input
-                    className="auth-pixel-input"
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -130,11 +136,11 @@ export default function LoginPage() {
                   />
                   <button
                     type="button"
-                    className="auth-pixel-toggle"
+                    className="auth-password-toggle"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((value) => !value)}
                   >
-                    {showPassword ? <EyeOff /> : <Eye />}
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -142,29 +148,26 @@ export default function LoginPage() {
               {unconfirmedEmail && (
                 <div className="flash-message flash-warning">
                   <p style={{ margin: 0 }}>Your email isn&apos;t confirmed yet. Check your inbox, or resend the link:</p>
-                  <button type="button" className="btn btn-link" onClick={resendConfirmation} disabled={loading}>
-                    {resendSent ? '✓ Resent — check your inbox' : 'Resend confirmation email'}
+                  <button type="button" className="btn btn-link" onClick={() => { void resendConfirmation() }} disabled={loading}>
+                    {resendSent ? <><Check size={16} aria-hidden="true" /> Resent — check your inbox</> : 'Resend confirmation email'}
                   </button>
                 </div>
               )}
 
-              <div className="form-actions auth-pixel-actions">
-                <button type="submit" className="btn auth-pixel-submit" disabled={loading}>
-                  <span>{loading ? 'Signing in…' : 'Sign in'}</span>
+              <div className="form-actions auth-actions">
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {loading ? 'Signing in…' : 'Sign in'}
                 </button>
-                <Link to="/register-email" className="auth-pixel-register">
-                  Don't have an account? <span>Register</span>
+                <Link to="/register-email" className="auth-register">
+                  Don&apos;t have an account? <span>Register</span>
                 </Link>
               </div>
             </form>
           ) : (
-            <form className="auth-form auth-pixel-form" onSubmit={forgot}>
-              <div className="form-group auth-pixel-field">
-                <label className="auth-pixel-font auth-pixel-label" htmlFor="login-reset-email">
-                  Account email
-                </label>
+            <form className="auth-form" onSubmit={(e) => { void forgot(e) }}>
+              <div className="form-group">
+                <label htmlFor="login-reset-email">Account email</label>
                 <input
-                  className="auth-pixel-input"
                   id="login-reset-email"
                   type="email"
                   value={email}
@@ -173,15 +176,15 @@ export default function LoginPage() {
                   autoComplete="email"
                   required
                 />
-                <small className="auth-pixel-hint">
-                  &raquo; We&apos;ll email a secure reset link from Supabase Auth
+                <small className="auth-hint">
+                  We&apos;ll email a secure reset link from Supabase Auth.
                 </small>
               </div>
-              <div className="form-actions auth-pixel-actions">
-                <button type="submit" className="btn auth-pixel-submit" disabled={loading}>
-                  <span className="auth-pixel-font">{loading ? 'Sending…' : 'Send reset link'}</span>
+              <div className="form-actions auth-actions">
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {loading ? 'Sending…' : 'Send reset link'}
                 </button>
-                <button type="button" className="auth-pixel-register" onClick={() => setMode('signin')}>
+                <button type="button" className="auth-register" onClick={() => setMode('signin')}>
                   Back to <span>Login</span>
                 </button>
               </div>
@@ -190,29 +193,25 @@ export default function LoginPage() {
 
           {mode === 'signin' && (
             <>
-              <div className="auth-pixel-divider" aria-hidden="true" />
-              <div className="auth-aux auth-pixel-aux">
+              <div className="auth-divider" aria-hidden="true" />
+              <div className="auth-aux">
                 <button
                   type="button"
-                  className="auth-pixel-reset"
-                  onClick={async () => {
-                    setGoogleError(null)
-                    const err = await googleSignIn()
-                    if (err) setGoogleError(err)
-                  }}
+                  className="btn btn-ghost"
+                  onClick={() => { void continueWithGoogle() }}
                   disabled={loading}
                 >
-                  <span className="auth-pixel-font">Continue with Google</span>
+                  Continue with Google
                 </button>
-                <button type="button" className="auth-pixel-reset" onClick={() => setMode('forgot')}>
-                  <span>Forgot password?</span>
+                <button type="button" className="auth-reset-link" onClick={() => setMode('forgot')}>
+                  Forgot password?
                 </button>
-                {googleError && <div className="flash-message flash-danger">{googleError}</div>}
+                {googleError && <div className="flash-message flash-danger" role="alert">{googleError}</div>}
               </div>
             </>
           )}
 
-          <p className="small muted auth-pixel-note auth-pixel-help">
+          <p className="small muted auth-note">
             Need help? Contact your DIGITS officer.
           </p>
         </div>

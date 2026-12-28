@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Scale } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { FINANCE_ENABLED } from '../lib/features'
+import { tableWrap } from '../lib/ui'
 import { canManageSanctions } from '../lib/types'
 import { supabase } from '../lib/supabase'
 
@@ -43,13 +46,20 @@ export default function SanctionsPage() {
       .from('sanctions')
       .select('*, users:users!sanctions_user_id_fkey(first_name, last_name)')
       .order('created_at', { ascending: false })
-    if (!manager && profile) q = q.eq('user_id', profile.id)
-    if (statusFilter !== 'all') q = q.eq('status', statusFilter)
-    if (selectedEvent) q = q.eq('event_id', selectedEvent)
-    const { data, error: e } = await q
-    if (e) setError(e.message)
-    else {
-      let rows = (data ?? []) as unknown as Sanction[]
+    if (!manager && profile) {
+      q = q.eq('user_id', profile.id)
+    }
+    if (statusFilter !== 'all') {
+      q = q.eq('status', statusFilter)
+    }
+    if (selectedEvent) {
+      q = q.eq('event_id', selectedEvent)
+    }
+    const { data, error: e } = await q.returns<Sanction[]>()
+    if (e) {
+      setError(e.message)
+    } else {
+      let rows = data ?? []
       if (search.trim()) {
         const t = search.trim().toLowerCase()
         rows = rows.filter(
@@ -75,17 +85,22 @@ export default function SanctionsPage() {
     void loadSanctions()
   }, [loadSanctions])
   useEffect(() => {
-    if (manager) void loadEvents()
+    if (manager) {
+      void loadEvents()
+    }
   }, [manager, loadEvents])
 
   async function generate(e: React.FormEvent) {
     e.preventDefault()
-    if (!selectedEvent) return
+    if (!selectedEvent) {
+      return
+    }
     setError(null)
     setNotice(null)
     const { data, error: err } = await supabase.rpc('generate_sanctions', { p_event_id: selectedEvent })
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice(`Generated ${data} sanction(s).`)
       await loadSanctions()
     }
@@ -93,14 +108,28 @@ export default function SanctionsPage() {
 
   async function toggleStatus(s: Sanction) {
     const next = s.status === 'paid' ? 'unpaid' : 'paid'
+    const studentLabel = s.users
+      ? `${s.users.last_name}, ${s.users.first_name} (${s.student_id})`
+      : s.student_id
+    if (!window.confirm(`Mark sanction ${s.sanction_id} for ${studentLabel} as ${next}?`)) {
+      return
+    }
+    setError(null)
+    setNotice(null)
     const { error: err } = await supabase.from('sanctions').update({ status: next }).eq('id', s.id)
-    if (err) setError(err.message)
-    else await loadSanctions()
+    if (err) {
+      setError(err.message)
+    } else {
+      setNotice(`Sanction ${s.sanction_id} marked ${next}.`)
+      await loadSanctions()
+    }
   }
 
   const eventNames = useMemo(() => {
     const map = new Map<string, string>()
-    for (const ev of events) map.set(ev.event_id, ev.event_name)
+    for (const ev of events) {
+      map.set(ev.event_id, ev.event_name)
+    }
     return map
   }, [events])
 
@@ -114,17 +143,16 @@ export default function SanctionsPage() {
   )
 
   return (
-    <div className="admin-container">
-      <section className="welcome-section">
+    <div className="campus-task campus-management">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Finance</div>
           <h1>Sanctions</h1>
           <p className="welcome-sub">
             ₱50 penalty for every missed or incomplete event attendance
           </p>
         </div>
         <div className="header-actions">
-          <Link to="/" className="btn btn-ghost">← Dashboard</Link>
+          <Link to="/" className="btn btn-ghost">← Home</Link>
           {manager && <Link to="/analytics?view=sanctions" className="btn btn-ghost">Sanctions analytics</Link>}
         </div>
       </section>
@@ -137,12 +165,12 @@ export default function SanctionsPage() {
       )}
 
       {manager && (
-        <section className="admin-section">
+        <section className="task-paper">
           <div className="section-header">
             <h2>Generate Sanctions</h2>
             <span className="small muted">One 50-peso sanction per incomplete student</span>
           </div>
-          <form className="prov-form" onSubmit={generate}>
+          <form className="prov-form" onSubmit={(e) => { void generate(e) }}>
             <div className="form-row" style={{ flex: '1 1 320px' }}>
               <label htmlFor="san-event">Event</label>
               <select
@@ -167,7 +195,7 @@ export default function SanctionsPage() {
         </section>
       )}
 
-      <section className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Filters</h2>
         </div>
@@ -218,7 +246,7 @@ export default function SanctionsPage() {
         </div>
       </div>
 
-      <section className="admin-section admin-users-panel">
+      <section className="task-paper admin-users-panel">
         <div className="section-header">
           <h2>{manager ? 'All Sanctions' : 'My Sanctions'}</h2>
           <span className="badge badge-muted">{sanctions.length} record(s)</span>
@@ -228,7 +256,7 @@ export default function SanctionsPage() {
           <p className="small muted">Loading…</p>
         ) : sanctions.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">⚖️</div>
+            <div className="empty-state-icon"><Scale aria-hidden="true" /></div>
             <p>
               <strong>No sanctions found</strong>
               <br />
@@ -238,7 +266,7 @@ export default function SanctionsPage() {
             </p>
           </div>
         ) : (
-          <div className="table-responsive">
+          <div className={`table-responsive ${tableWrap}`} role="region" aria-label={manager ? 'All sanctions' : 'My sanctions'} tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -255,7 +283,7 @@ export default function SanctionsPage() {
               <tbody>
                 {sanctions.map((s) => (
                   <tr key={s.id}>
-                    <td><strong style={{ color: 'var(--maroon-900)' }}>{s.sanction_id}</strong></td>
+                    <td><strong style={{ color: 'var(--campus-ink, var(--maroon-900))' }}>{s.sanction_id}</strong></td>
                     <td>
                       {s.users ? `${s.users.last_name}, ${s.users.first_name}` : s.student_id}
                       {s.users && <span className="small muted"> ({s.student_id})</span>}
@@ -271,9 +299,13 @@ export default function SanctionsPage() {
                     <td className="small">{new Date(s.created_at).toLocaleDateString()}</td>
                     {manager && (
                       <td>
-                        {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' ? <Link to="/finance/desk">Payments</Link> : <button className="btn btn-sm btn-primary" type="button" onClick={() => void toggleStatus(s)}>
-                          {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
-                        </button>}
+                        {FINANCE_ENABLED ? (
+                          <Link to="/finance/desk">Payments</Link>
+                        ) : (
+                          <button className="btn btn-sm btn-primary" type="button" onClick={() => { void toggleStatus(s) }}>
+                            {s.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>

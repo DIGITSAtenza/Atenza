@@ -111,6 +111,36 @@
 .campus-inbox article { padding-block: 16px; border-top: 1px solid var(--campus-line); }
 .campus-inbox article p { white-space: pre-wrap; margin: 6px 0; }
 .campus-inbox .task-heading strong { flex: 1 1 180px; }
+.notification-list { display: grid; gap: 10px; }
+.notification-item {
+  background: var(--campus-paper, var(--surface));
+  color: var(--campus-ink, var(--ink));
+  border: 1px solid var(--campus-line, var(--border));
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.notification-item--unread {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+}
+.notification-item__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.notification-item__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.notification-item__body {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  color: var(--campus-ink, var(--ink));
+}
 @media (max-width: 540px) {
   .campus-scan .scan-controls { grid-template-columns: minmax(0,1fr); }
   .campus-task .task-tabs { gap: 4px 10px; }

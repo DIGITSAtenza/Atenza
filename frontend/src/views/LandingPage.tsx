@@ -12,7 +12,6 @@ const steps = [
 export default function LandingPage() {
   return <PublicLayout>
     <section className="campus landing-hero">
-      <div className="kicker">DIGITS Organization</div>
       <h1>Attendance,<br /><em>made simple.</em></h1>
       <p>Get your QR code, check in at campus events, and keep your attendance history in one place.</p>
       <div className="header-actions">

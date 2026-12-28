@@ -18,10 +18,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-function stubFetchQueue(responses: Array<Response | (() => Response)>) {
+function stubFetchQueue(responses: (Response | (() => Response))[]) {
   return vi.fn(async (..._args: unknown[]) => {
     const next = responses.shift()
-    if (!next) throw new Error('Unexpected fetch call')
+    if (!next) {
+      throw new Error('Unexpected fetch call')
+    }
     return typeof next === 'function' ? next() : next
   })
 }
@@ -43,7 +45,7 @@ describe('public routes', () => {
   it('serves a health check', async () => {
     const response = await app.request('/health', undefined, env)
     expect(response.status).toBe(200)
-    const body = (await response.json()) as { ok: boolean }
+    const body = await response.json<{ ok: boolean }>()
     expect(body.ok).toBe(true)
   })
 
@@ -56,7 +58,7 @@ describe('public routes', () => {
       undefined,
       { ...env, ANDROID_SHA256_CERT_FINGERPRINT: 'AA:BB' },
     )
-    const body = (await configured.json()) as Array<{ target: { sha256_cert_fingerprints: string[] } }>
+    const body = await configured.json<{ target: { sha256_cert_fingerprints: string[] } }[]>()
     expect(body[0]?.target.sha256_cert_fingerprints).toEqual(['AA:BB'])
   })
 
@@ -117,7 +119,7 @@ describe('scan routes', () => {
     }, env)
 
     expect(response.status).toBe(200)
-    const body = (await response.json()) as { success: boolean; status: string }
+    const body = await response.json<{ success: boolean; status: string }>()
     expect(body.success).toBe(true)
     expect(body.status).toBe('Present')
 
@@ -142,7 +144,7 @@ describe('scan routes', () => {
     }, env)
 
     expect(response.status).toBe(409)
-    const body = (await response.json()) as { already_scanned: boolean }
+    const body = await response.json<{ already_scanned: boolean }>()
     expect(body.already_scanned).toBe(true)
   })
 
@@ -170,12 +172,12 @@ describe('scan routes', () => {
     }, env)
 
     expect(response.status).toBe(200)
-    const body = (await response.json()) as {
+    const body = await response.json<{
       synced: number
       failed: number
       synced_indexes: number[]
       already_scanned_indexes: number[]
-    }
+    }>()
     expect(body.synced).toBe(1)
     expect(body.synced_indexes).toEqual([0])
     expect(body.already_scanned_indexes).toEqual([1])
@@ -200,7 +202,7 @@ describe('admin deletion', () => {
     }, env)
 
     expect(response.status).toBe(200)
-    const body = (await response.json()) as { ok: boolean; authDeleted: boolean }
+    const body = await response.json<{ ok: boolean; authDeleted: boolean }>()
     expect(body.ok).toBe(true)
     expect(body.authDeleted).toBe(true)
 

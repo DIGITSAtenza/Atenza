@@ -1,8 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
 import { expect, test } from 'vitest'
+import { post, standing } from '../../../shared/ledger'
+import type { Book } from '../../../shared/ledger'
 import foundation from '../../supabase/migrations/026_finance_foundations.sql?raw'
 import assessments from '../../supabase/migrations/027_finance_assessments.sql?raw'
 import journal from '../../supabase/migrations/028_finance_ledger.sql?raw'
+import nonDigitsClearance from '../../supabase/migrations/034_non_digits_clearance.sql?raw'
 
 test('finance approval, late scans, voluntary and semester assessments', async () => {
   const db = new PGlite()
@@ -98,6 +101,8 @@ test('finance approval, late scans, voluntary and semester assessments', async (
       grant select on all tables in schema public to service_role;`)
     await db.exec(journal)
     await db.exec(journal)
+    await db.exec(nonDigitsClearance)
+    await db.exec(nonDigitsClearance)
     const save = async (revision: string | null, entries: string | null) =>
       (
         await db.query<{ book: { revision: string; log: object[]; debts: { legacy: boolean }[] } }>(
@@ -113,6 +118,54 @@ test('finance approval, late scans, voluntary and semester assessments', async (
     await expect(save('old', '[{}]')).rejects.toThrow(/Ledger changed/)
     expect((await save(book.revision, '[{}]')).log).toHaveLength(1)
     expect((await save(book.revision, '[{}]')).log).toHaveLength(1)
+
+    await db.exec(`reset role;
+      insert into users(id,org_id,auth_user_id,is_active,student_id,first_name,last_name,section,year_level) values
+        (10,2,'00000000-0000-0000-0000-000000000010',1,'ADMIN002','Org','Admin','N/A','N/A'),
+        (11,2,'00000000-0000-0000-0000-000000000011',1,'9999011','Desk','Officer','AI21','2nd Year'),
+        (12,2,'00000000-0000-0000-0000-000000000012',1,'9999012','Treasurer','Two','AI21','2nd Year'),
+        (13,2,'00000000-0000-0000-0000-000000000013',1,'9999013','Auditor','Two','AI21','2nd Year'),
+        (14,2,'00000000-0000-0000-0000-000000000014',1,'9999014','Regular','Student','AI21','2nd Year');
+      insert into memberships(user_id,org_id,is_admin,status) values
+        (10,2,true,'active'),(11,2,false,'active'),(12,2,false,'active'),(13,2,false,'active'),(14,2,false,'active');
+      insert into officer_roles(user_id,org_id,role,is_active) values
+        (11,2,'Secretary',1),(12,2,'Treasurer',1),(13,2,'Auditor',1);
+      insert into atenza_finance.periods(org_id,year_start,term,starts,ends,created_by) values
+        (2,2026,'first','2026-08-01','2026-12-22',10);
+      insert into atenza_finance.enrollments select 2,id,14,starts,ends from atenza_finance.periods where org_id=2;
+      insert into atenza_finance.periods(org_id,year_start,term,starts,ends,created_by)
+        select 2,extract(year from future.starts)::int,'second',future.starts,future.starts+90,10
+        from (select (now() at time zone 'Asia/Manila')::date+30 as starts) future;
+      insert into atenza_finance.enrollments select 2,id,14,starts,ends from atenza_finance.periods where org_id=2 and term='second';
+      insert into atenza_finance.periods(org_id,year_start,term,starts,ends,created_by) values
+        (1,2026,'first','2026-08-01','2026-12-22',1);
+      set role service_role;`)
+    const digitsUnopened = (
+      await db.query<{ book: Book }>(
+        `select finance_journal('00000000-0000-0000-0000-000000000003',1,null,null,null) book`,
+      )
+    ).rows[0].book
+    expect(digitsUnopened.open).not.toContain('2026 first')
+
+    const otherBook = (
+      await db.query<{ book: Book }>(
+        `select finance_journal('00000000-0000-0000-0000-000000000010',2,null,null,null) book`,
+      )
+    ).rows[0].book
+    expect(otherBook.open).toContain('2026 first')
+    const futurePeriod = (
+      await db.query<{ label: string }>(
+        `select year_start||' second' label from atenza_finance.periods where org_id=2 and term='second'`,
+      )
+    ).rows[0].label
+    expect(otherBook.open).not.toContain(futurePeriod)
+    expect(standing(otherBook, '9999014', '2026 first')).toMatchObject({ eligible: true, released: false })
+    expect(standing(otherBook, '9999014', futurePeriod)).toMatchObject({ eligible: false, released: false })
+    post(otherBook, 'ADMIN002', { action: 'desk', target: '9999011', note: 'grant' }, 'org2-desk', '2026-12-20T00:00:00Z')
+    post(otherBook, '9999011', { action: 'release', student: '9999014', period: '2026 first' }, 'org2-release', '2026-12-20T00:01:00Z')
+    expect(standing(otherBook, '9999014', '2026 first')).toMatchObject({ eligible: true, released: true })
+    const closeEntry = post(otherBook, '9999012', { action: 'close', period: '2026 first', note: 'Reconciled' }, 'org2-close', '2026-12-20T00:02:00Z')
+    post(otherBook, '9999013', { action: 'sign', period: '2026 first', parent: closeEntry.id, note: 'Verified' }, 'org2-sign', '2026-12-20T00:03:00Z')
   } finally {
     await db.close()
   }

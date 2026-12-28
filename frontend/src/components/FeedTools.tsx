@@ -29,7 +29,7 @@ export function CampusSearch({profile,close}:{profile:UserProfile;close:()=>void
   const results = rows.filter(r=>r.title.toLowerCase().includes(query.trim().toLowerCase())).slice(0,15)
   return <Modal titleId="search-title" dismiss={close}>
     <div className="modal-content feed-results">
-      <div className="task-heading"><h2 id="search-title">Search Atenza</h2><button className="campus-round" aria-label="Close search" onClick={close}><X /></button></div>
+      <div className="task-heading"><h2 id="search-title">Search Atenza</h2><button type="button" className="campus-round" aria-label="Close search" onClick={close}><X /></button></div>
       <input autoFocus type="search" aria-label="Search events and announcements" placeholder="Events and announcements" value={query} onChange={e=>setQuery(e.target.value)} />
       {state && <p role="status">{state}</p>}
       {!state && !results.length && <p role="status">No matching events or announcements.</p>}
