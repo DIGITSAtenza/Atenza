@@ -9,7 +9,8 @@ import ScanResult from '../components/ScanResult';
 import type { ScanFeedback } from '../components/ScanResult';
 import Modal from '../components/Modal'
 import { CaseAction } from '../components/AttendanceCases'
-import { ScannerStation } from '../components/AttendanceStations'
+import { ScannerStation } from '../features/attendance-stations/ScannerStation'
+import { useScannerStation } from '../features/attendance-stations/useScannerStation'
 import { Camera, RefreshCw, Square } from 'lucide-react'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import { useScanSync } from '../context/ScanSync'
@@ -27,7 +28,7 @@ export default function ScanPage() {
 function Scanner({ owner }: { owner: ScannerIdentity }) {
   const { profile, profileUnavailable, refreshProfile } = useAuth()
   const { id: currentUserId, org_id: currentOrgId } = owner
-  const { online, canSend, getQueue, queueSnapshot, refreshQueue, toggle, offlineMode, onResult, revision, message: syncMessage } = useScanSync()
+  const { online, canSend, getQueue, queueSnapshot, refreshQueue, toggle, offlineMode, onResult, revision, replay, message: syncMessage } = useScanSync()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
   const [selection, setSelection] = useState(() => restoreSelection(owner))
   const { event: selectedEvent, date: savedDate, session: sessionType } = selection
@@ -44,11 +45,22 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   const [remaining, setRemaining] = useState(15)
   const cooldown = useScanCooldown()
   const [saving, setSaving] = useState(false)
-  const [locked, setLocked] = useState(false)
   const stations = events.find(e => e.event_id === selectedEvent)?.station_names
   const busy = saving || cooldown.seconds > 0 || !!candidate
   const [recent, setRecent] = useState<Pick<AttendanceRecord, 'id' | 'student_id' | 'student_name' | 'section' | 'session_type' | 'scan_time' | 'status'>[]>([])
   const { replayable: pendingCount, attention: needsReviewCount, error: readError } = queueSnapshot
+  const stationPending = readError || !queueSnapshot.rows ? null : queueSnapshot.rows.filter(row =>
+    row.event_id === selectedEvent && (row.status === 'queued' || row.status === 'retryable')).length
+  const station = useScannerStation(owner,selectedEvent,stations,sessionType,stationPending,online,canSend)
+  const locked = !station.ready
+  const lastLocked = useRef('')
+  useEffect(() => {
+    if (station.state.phase === 'Locked') { lastLocked.current = selectedEvent }
+    if (station.state.phase === 'Connected' && lastLocked.current === selectedEvent && selectedEvent) {
+      lastLocked.current = ''
+      void replay()
+    }
+  },[selectedEvent,station.state.phase,replay])
   const [enqueueError, setEnqueueError] = useState<string | null>(null)
 
   const processingRef = useRef(false)
@@ -67,7 +79,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   })
 
   useEffect(() => {
-    if (locked) { stopScanner() }
+    if (locked) { stopScanner(); discard() }
   }, [locked])
   const officerLabel = profile?.student_id ?? `Officer #${currentUserId}`
   const [modeError, setModeError] = useState('')
@@ -144,7 +156,6 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   }, [canSend, currentOrgId, selectedEvent, sessionType])
 
   function pickEvent(eventId: string) {
-    setLocked(false)
     setFeedback(null)
     setHistoryError('')
     const chosen = events.find(event => event.event_id === eventId)
@@ -217,7 +228,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   }
 
   async function performScan(studentId: string, manualReason: string | undefined, confirmed: boolean): Promise<boolean> {
-    if (processingRef.current || cooldown.cooling()) {return false}
+    if (locked || processingRef.current || cooldown.cooling()) {return false}
     cooldown.start()
     setEnqueueError(null)
     const queue = getQueue()
@@ -311,7 +322,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
             <label htmlFor="scan-event">Event</label>
             <select
               id="scan-event"
-              disabled={scannerRunning || busy}
+              disabled={scannerRunning || busy || station.state.busy}
               className="form-control"
               value={selectedEvent}
               onChange={e => pickEvent(e.target.value)}
@@ -334,7 +345,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
             <label htmlFor="scan-session-type">Session</label>
             <select
               id="scan-session-type"
-              disabled={scannerRunning || busy}
+              disabled={scannerRunning || busy || station.state.busy}
               className="form-control"
               value={sessionType}
               onChange={e => {
@@ -351,7 +362,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
           </div>
         </div>
 
-        {stations?.length ? <ScannerStation key={selectedEvent} operator={currentUserId} org={currentOrgId} event={selectedEvent} names={stations} session={sessionType} pending={pendingCount} onLock={setLocked} disabled={busy || scannerRunning || locked} /> : null}
+        {selectedEvent && <ScannerStation key={selectedEvent} model={station} disabled={busy || scannerRunning} />}
         <div className="scanner-container">
           <div id="qr-scanner" />
           <ScanResult feedback={feedback ?? cameraStatus} hideIdentity={!cooldown.seconds && !!feedback?.id} />

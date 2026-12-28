@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, MapPin, QrCode } from 'lucide-react'
 import { tableWrap } from '../lib/ui'
 import { AttendanceCases } from '../components/AttendanceCases'
-import { StationMonitor } from '../components/AttendanceStations'
+import { StationMonitor } from '../features/attendance-stations/StationMonitor'
 import './campus-home.css'
 import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
@@ -201,7 +201,7 @@ export default function EventDetailPage() {
         </details>
       )}
 
-      {scanner && event.station_names && <StationMonitor key={event.event_id} event={event.event_id} org={scanner.org_id} names={event.station_names} manage={canEditStatus} />}
+      {scanner && event.station_names && <StationMonitor key={JSON.stringify([scanner.auth_user_id,scanner.id,scanner.org_id,event.event_id])} event={event.event_id} org={scanner.org_id} actor={scanner.id} manage={canEditStatus} />}
       <section className="home-paper" aria-label="Session windows">
         <div className="home-row"><h2>Session times</h2><small>Philippine time</small></div>
         <div className="session-windows">

@@ -1,3 +1,4 @@
+import { clearStations } from '../features/attendance-stations/identity'
 import type { UserProfile } from './types'
 
 export type ScannerIdentity = { id: number; org_id: number; auth_user_id: string }
@@ -6,6 +7,11 @@ const key = `atenza:scanner:${import.meta.env.VITE_SUPABASE_URL}`
 
 // This is only an address for the local queue, never a profile or a role grant.
 export function cacheScanner(identity: ScannerIdentity | null) {
+  if (!identity) { clearStations() }
+  else {
+    const prior = cachedScanner(identity.auth_user_id)
+    if (prior && (prior.id !== identity.id || prior.org_id !== identity.org_id)) { clearStations() }
+  }
   try {
     if (!identity) localStorage.removeItem(key)
     else {
