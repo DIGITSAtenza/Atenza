@@ -1,3 +1,4 @@
+import { verifyReviews } from '../features/attendance-reviews/reviewScenarios'
 import { PGlite } from '@electric-sql/pglite'
 import { expect, test } from 'vitest'
 import base from '../../supabase/fresh/base.sql?raw'
@@ -41,9 +42,10 @@ import m036 from '../../supabase/migrations/036_event_lifecycle.sql?raw'
 import m037 from '../../supabase/migrations/037_p0_access_hardening.sql?raw'
 import m039 from '../../supabase/migrations/039_attendance_reporting.sql?raw'
 import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
+import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-039 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-040 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -61,7 +63,7 @@ test('P1 migration chain 001-039 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040,
     ]) {
       await db.exec(sql)
     }
@@ -173,6 +175,8 @@ test('P1 migration chain 001-039 replays cleanly and fixes summaries, roles, san
       )
     ).rows.map((r) => r.student_id)
     expect(sanctioned).toEqual(['2026003', '2026004', '2026005'])
+
+    await verifyReviews(db,uidAdmin1,uidSanctioned,uidLate,uidStudent)
 
     // P1-4: Cross-actor request_id collision in finance_journal raises cleanly.
     const reqUuid = '99999999-9999-4999-8999-999999999999'
