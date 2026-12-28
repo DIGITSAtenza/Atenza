@@ -1,3 +1,4 @@
+import { isUpcomingEvent } from '../features/events/lifecycle'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Archive, ChevronRight, MapPin, Plus, QrCode } from 'lucide-react'
@@ -7,9 +8,9 @@ import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
 import CreateEventDialog from '../features/events/CreateEventDialog'
 import { FINANCE_ENABLED } from '../lib/features'
-import { supabase } from '../lib/supabase'
+import { loadManagementEvents } from '../features/events/management'
+import type { ManagementEvent } from '../features/events/management'
 import { manilaDate } from '../lib/attendanceDate'
-import type { AttendanceEvent } from '../lib/types'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
 const STATUS_TABS = ['all', 'upcoming', 'active', 'completed', 'cancelled'] as const
@@ -24,8 +25,7 @@ export default function EventsPage() {
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
 
-  const [events, setEvents] = useState<AttendanceEvent[] | null>(null)
-  const [total, setTotal] = useState<number | null>(null)
+  const [events, setEvents] = useState<ManagementEvent[] | null>(null)
   const [showForm, setShowForm] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
@@ -40,13 +40,9 @@ export default function EventsPage() {
     let active = true
     setFailed(false)
     setEvents(null)
-    void supabase.from('events').select('*', { count: 'exact' }).eq('org_id', orgId)
-      .order('event_date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(200)
-      .then(({ data, count, error }) => {
+    void loadManagementEvents(orgId)
+      .then(({ data, error }) => {
         if (!active) { return }
-        setTotal(count)
         if (error) { setFailed(true) }
         else { setEvents(data ?? []) }
       })
@@ -60,7 +56,7 @@ export default function EventsPage() {
   const filtered = (events ?? []).filter(e => {
     if (status !== 'all' && (e.status ?? 'upcoming') !== status) { return false }
     if (period === 'Today') { return e.event_date === today }
-    if (period === 'Upcoming') { return e.event_date > today }
+    if (period === 'Upcoming') { return e.event_date > today && isUpcomingEvent(e, today) }
     if (period === 'Past') { return e.event_date < today }
     return true
   })
@@ -108,13 +104,13 @@ export default function EventsPage() {
             </Link>
             <div className="home-row">
               <span className={`status-badge status-${e.status ?? 'upcoming'}`}>{e.status ?? 'upcoming'}</span>
-              {e.event_date >= today && !['completed', 'cancelled'].includes(e.status ?? '') &&
+              {isUpcomingEvent(e, today) &&
                 <Link className="btn" aria-label={`My ID for ${e.event_name}`} to={`/my-qr?event_id=${encodeURIComponent(e.event_id)}`}><QrCode />My ID</Link>}
             </div>
           </article>)
         )}
       </section>
-      {profile && <Attendance profile={profile} total={total} />}
+      {profile && <Attendance profile={profile} total={events?.length ?? null} />}
       {officer && <nav className="home-row" aria-label="Event tools">
         <Link to="/officer">Management center</Link>
         <Link to="/archive"><Archive /> Archive</Link>

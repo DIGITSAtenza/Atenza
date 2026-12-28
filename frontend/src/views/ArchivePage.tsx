@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Archive, Download, FileText, RotateCcw } from 'lucide-react'
+import { Archive, Download, FileText } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { saveEventStatus } from '../lib/eventStatus'
+import EventActions from '../features/events/EventActions'
 import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
 import { tableWrap } from '../lib/ui'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
@@ -45,6 +45,8 @@ export default function ArchivePage() {
   const canManageEvents = canCreateEvents(profile, roles)
 
   const [events, setEvents] = useState<ArchivedEvent[]>([])
+  const [revision, setRevision] = useState(0)
+  const [conflict, setConflict] = useState<string>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -54,10 +56,12 @@ export default function ArchivePage() {
       return
     }
     let active = true
+    setError(null)
     setLoading(true)
     void supabase
       .from('events')
       .select('event_id, event_name, event_date, venue, status, has_am_session, has_pm_session')
+      .eq('org_id', profile.org_id)
       .in('status', ['completed', 'cancelled'])
       .order('event_date', { ascending: false })
       .then(({ data, error: e }) => {
@@ -72,22 +76,7 @@ export default function ArchivePage() {
         setLoading(false)
       })
     return () => { active = false }
-  }, [profile])
-
-  async function reactivate(eventId: string) {
-    if (!window.confirm(`Reactivate ${eventId} to upcoming?`)) {
-      return
-    }
-    setError(null)
-    setBusy(eventId)
-    const e = await saveEventStatus(eventId, 'upcoming')
-    setBusy(null)
-    if (e) {
-      setError(e)
-      return
-    }
-    setEvents((prev) => prev.filter((ev) => ev.event_id !== eventId))
-  }
+  }, [profile, revision])
 
   async function exportCsv(eventId: string) {
     setBusy(`csv-${eventId}`)
@@ -159,6 +148,7 @@ export default function ArchivePage() {
       </section>
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+      {conflict && <p role="alert">{conflict}</p>}
 
       <section className="task-paper">
         <div className="section-header">
@@ -214,15 +204,11 @@ export default function ArchivePage() {
                         >
                           <FileText size={15} aria-hidden="true" /> PDF
                         </button>
-                        {canManageEvents && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={busy === e.event_id}
-                            onClick={() => { void reactivate(e.event_id) }}
-                          >
-                            <RotateCcw size={15} aria-hidden="true" /> Reactivate
-                          </button>
+                        {canManageEvents && profile && (
+                          <EventActions event={e} orgId={profile.org_id} onRefresh={message => {
+                            setConflict(message)
+                            setRevision(n => n + 1)
+                          }} />
                         )}
                       </div>
                     </td>
@@ -247,10 +233,8 @@ export default function ArchivePage() {
       <section className="task-paper">
         <h3 style={{ color: 'var(--campus-accent, var(--maroon))', fontSize: 14, fontWeight: 800, marginBottom: 6 }}>How status works</h3>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>
-          Dashboards show only <span className="status-badge status-upcoming">upcoming</span> and{' '}
-          <span className="status-badge status-active">active</span> events sorted by <code>event_date</code>, so newly created
-          events appear immediately. Mark an event <code>completed</code> or <code>cancelled</code> to move it to the archive.
-          Analytics and reports keep historical date windows for trends.
+          Completed and cancelled events stay available for reports. Reopening or restoring an event
+          returns it to Upcoming. Find past dates under Events → Past.
         </p>
       </section>
     </div>

@@ -49,12 +49,16 @@ const { data: an, error: anErr } = await alice.rpc('analytics_data');
 pass('analytics_data keys', !anErr && Array.isArray(an?.events) && Array.isArray(an?.sections) && Array.isArray(an?.daily) && Array.isArray(an?.sessions), anErr?.message ?? JSON.stringify(Object.keys(an ?? {})));
 pass('analytics is_officer true for admin', an?.is_officer === true, String(an?.is_officer));
 
-// 4) event status transition via PostgREST + record_scan blocked when closed
-const { error: updErr } = await alice.from('events').update({ status: 'completed' }).eq('event_id', eventId);
-pass('event status -> completed (PostgREST, update policy)', !updErr, updErr?.message);
+// 4) Complete through the lifecycle RPC and check scanner enforcement.
+const transition = (from, to, reason = null) => alice.rpc('transition_event', {
+  p_org: ev.org_id, p_event_id: eventId, p_expected_status: from, p_status: to, p_reason: reason,
+});
+const { error: updErr } = await transition('upcoming', 'completed');
+pass('event status -> completed', !updErr, updErr?.message);
 const { error: scanErr } = await alice.rpc('record_scan', { p_student_id: '2402047', p_event_id: eventId, p_session_type: 'am_in' });
 pass('record_scan blocked when completed', !!scanErr && /closed/i.test(scanErr.message), scanErr?.message);
-await alice.from('events').update({ status: 'upcoming' }).eq('event_id', eventId);
+const { error: reopenErr } = await transition('completed', 'upcoming', 'Smoke test reopening');
+pass('event reopened', !reopenErr, reopenErr?.message);
 
 // 5) analytics events include the new event
 const { data: an2 } = await alice.rpc('analytics_data');

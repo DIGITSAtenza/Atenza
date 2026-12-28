@@ -29,6 +29,13 @@ const post = (id: number, priority: string = 'normal', eventId: string = ''): Fe
 })
 
 describe('campus feed model', () => {
+  it('keeps announcements readable without promoting a closed or past event', () => {
+    const feed = composeFeed([post(1, 'urgent', 'closed'), post(2, 'normal', 'past')],
+      [event('closed', '2026-01-02', 'completed'), event('past', '2025-12-31')], '2026-01-01')
+    expect(feed.announcements).toHaveLength(2)
+    expect(feed.all.every(entry => !entry.event)).toBe(true)
+  })
+
   it('orders urgent announcements, the nearest event, other announcements, then remaining events', () => {
     const feed = composeFeed(
       [post(1, 'normal', 'event-1'), post(2, 'urgent')],

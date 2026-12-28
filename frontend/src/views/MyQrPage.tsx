@@ -1,3 +1,4 @@
+import { isUpcomingEvent } from '../features/events/lifecycle'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BadgeCheck, Download, Maximize2, X } from 'lucide-react'
@@ -58,7 +59,7 @@ function StudentId({ profile }: { profile: UserProfile }) {
 }
 
 function eligible(event: StudentEvent) {
-  return event.event_date >= manilaDate() && ['active', 'upcoming'].includes(event.status ?? 'upcoming')
+  return isUpcomingEvent(event, manilaDate())
 }
 
 function downloadId(src: string, event: StudentEvent) {

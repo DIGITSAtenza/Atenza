@@ -14,7 +14,8 @@ interface SaveResult {
   error: { message: string } | null
 }
 
-const { auth, save, reload, invalidate } = vi.hoisted(() => ({
+const { auth, save, reload, invalidate, page } = vi.hoisted(() => ({
+  page: vi.fn<(start: number, end: number) => Promise<{ data: object[]; error: null }>>(),
   auth: { profile: { id: 10, org_id: 7, is_admin: 1 }, roles: [] },
   save: vi.fn<(name: string, args: unknown) => Promise<SaveResult>>(),
   reload: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../../lib/supabase', () => ({
       if (table === 'events') { reload() }
       const query = {
         select: () => query, order: () => query, eq: () => query,
+        range: page,
         limit: async () => ({ data: [], count: 0, error: null }),
       }
       return query
@@ -45,6 +47,7 @@ let root: Root
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.clearAllMocks()
+  page.mockResolvedValue({ data: [], error: null })
   save.mockResolvedValue(success)
   auth.profile = { id: 10, org_id: 7, is_admin: 1 }
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -86,6 +89,24 @@ async function click(selector: string) {
 
 const open = '.home-row .btn-primary, .btn-create-event'
 const submit = 'dialog button[type=submit]'
+
+it('keeps past and closed events in reports across pages while only showing open dates on the dashboard', async () => {
+  const make = (id: number, status: string, date: string) => ({
+    id, event_id: String(id), event_name: `Meeting ${id}`, event_date: date, status,
+  })
+  page.mockResolvedValueOnce({ data: [
+    ...Array.from({ length: 199 }, (_, i) => make(i, 'cancelled', '2099-01-01')),
+    make(199, 'active', manilaDate()),
+  ], error: null }).mockResolvedValueOnce({ data: [
+    make(200, 'upcoming', '2000-01-01'), make(201, 'completed', '1999-12-31'),
+  ], error: null })
+  await render(OfficerPage)
+  expect(page).toHaveBeenLastCalledWith(200, 399)
+  expect(document.querySelectorAll('.events-list .event-card')).toHaveLength(1)
+  expect(document.querySelector('.events-list h3')?.textContent).toBe('Meeting 199')
+  expect(document.querySelectorAll('#reportEventSelect option')).toHaveLength(203)
+  expect(document.querySelector('#reportEventSelect')?.textContent).toContain('Meeting 201')
+})
 
 it.each([EventsPage, OfficerPage])('creates once from %s and refreshes the host after confirmation', async Page => {
   await render(Page)
