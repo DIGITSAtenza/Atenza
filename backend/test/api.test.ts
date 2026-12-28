@@ -334,7 +334,7 @@ describe('auth, scan extensions, body limits, and super-admin provisioning', () 
     expect(response.status).toBe(413)
   })
 
-  it('provisions org admins with validation, retry on collision, and auth rollback', async () => {
+  it('provisions org admins with validation, reconciliation and idempotent retry', async () => {
     vi.stubGlobal(
       'fetch',
       stubFetchQueue([
@@ -382,44 +382,26 @@ describe('auth, scan extensions, body limits, and super-admin provisioning', () 
     }, env)
     expect(badEmail.status).toBe(400)
 
-    const okMock = stubFetchQueue([
-      jsonResponse({ id: 'auth-super' }),
-      jsonResponse(true),
-      jsonResponse([{ id: 2 }]),
-      jsonResponse([{ student_id: 'ADMIN001' }]),
-      jsonResponse({ id: 'new-auth-1' }),
-      jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint student_id' }, 409),
-      jsonResponse([{ student_id: 'ADMIN001' }, { student_id: 'ADMIN002' }]),
-      jsonResponse([{ id: 55 }]),
-      new Response(null, { status: 204 }),
-    ])
-    vi.stubGlobal('fetch', okMock)
-    const created = await app.request('/api/super-admin/orgs/2/admins', {
-      method: 'POST',
-      headers: authorized,
-      body: JSON.stringify({ first_name: 'Ada', last_name: 'Lovelace', password: 'password123' }),
-    }, env)
+    const request = '00000000-0000-4000-8000-000000000123'
+    const send = () => app.request('/api/super-admin/orgs/2/admins', {
+      method:'POST',headers:authorized,
+      body:JSON.stringify({request,first_name:'Ada',last_name:'Lovelace',password:'password123'}),
+    },env)
+    const pending = {student_id:'ADMIN003',email:'admin003@digits.edu.ph',user_id:null}
+    const completed = {...pending,user_id:55}
+    const auth = () => [jsonResponse({id:'auth-super'}),jsonResponse(true)]
+    const first = stubFetchQueue([...auth(),jsonResponse(pending),jsonResponse({message:'lost response'},502),jsonResponse(completed)])
+    vi.stubGlobal('fetch',first)
+    const created = await send()
     expect(created.status).toBe(200)
-    const createdBody = await created.json<{ ok: boolean; student_id: string; user_id: number }>()
-    expect(createdBody).toMatchObject({ ok: true, student_id: 'ADMIN003', user_id: 55 })
-
-    const rollbackMock = stubFetchQueue([
-      jsonResponse({ id: 'auth-super' }),
-      jsonResponse(true),
-      jsonResponse([{ id: 2 }]),
-      jsonResponse([{ student_id: 'ADMIN001' }]),
-      jsonResponse({ id: 'new-auth-2' }),
-      jsonResponse({ message: 'unexpected profile error' }, 400),
-      new Response(null, { status: 204 }),
-    ])
-    vi.stubGlobal('fetch', rollbackMock)
-    const failed = await app.request('/api/super-admin/orgs/2/admins', {
-      method: 'POST',
-      headers: authorized,
-      body: JSON.stringify({ first_name: 'Grace', last_name: 'Hopper', password: 'password123' }),
-    }, env)
-    expect(failed.status).toBe(400)
-    const rollbackUrls = rollbackMock.mock.calls.map((args) => String(args[0]))
-    expect(rollbackUrls.some((url) => url.endsWith('/auth/v1/admin/users/new-auth-2'))).toBe(true)
+    expect(await created.json()).toEqual({...completed,ok:true})
+    expect(JSON.stringify(first.mock.calls[2])).not.toContain('password123')
+    expect(JSON.stringify(first.mock.calls[3])).toContain('atenza_admin_request')
+    const retry = stubFetchQueue([...auth(),jsonResponse(completed)])
+    vi.stubGlobal('fetch',retry)
+    expect((await send()).status).toBe(200)
+    expect(retry).toHaveBeenCalledTimes(3)
+    vi.stubGlobal('fetch',stubFetchQueue([...auth(),jsonResponse(pending),jsonResponse({message:'failed'},400),jsonResponse(pending)]))
+    expect((await send()).status).toBe(409)
   })
 })

@@ -215,7 +215,7 @@ export async function isSuperAdmin(env: Env, token: string): Promise<boolean> {
  */
 export async function createAuthUser(
   env: Env,
-  input: { email: string; password: string; emailConfirm?: boolean },
+  input: { email: string; password: string; adminRequest?: string; emailConfirm?: boolean },
 ): Promise<string> {
   const response = await fetch(`${baseUrl(env)}/auth/v1/admin/users`, {
     method: 'POST',
@@ -226,6 +226,7 @@ export async function createAuthUser(
     body: JSON.stringify({
       email: input.email,
       password: input.password,
+      app_metadata: input.adminRequest ? { atenza_admin_request: input.adminRequest } : undefined,
       email_confirm: input.emailConfirm ?? true,
     }),
   })

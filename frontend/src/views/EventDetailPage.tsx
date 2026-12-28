@@ -1,10 +1,11 @@
+import { useReviewRevision } from '../features/attendance-reviews/ReviewProvider'
 import { isUpcomingEvent } from '../features/events/lifecycle'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, MapPin, QrCode } from 'lucide-react'
 import { tableWrap } from '../lib/ui'
 import { AttendanceCases } from '../components/AttendanceCases'
-import { StationMonitor } from '../components/AttendanceStations'
+import { StationMonitor } from '../features/attendance-stations/StationMonitor'
 import './campus-home.css'
 import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
@@ -41,6 +42,7 @@ function summaryBadgeClass(overall: string | null) {
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>()
   const { profile, roles, scanner } = useAuth()
+  const summaryRevision = useReviewRevision('summary:' + eventId)
   const navigate = useNavigate()
   const canEditStatus = canCreateEvents(profile, roles)
   const officer = canUseOfficerTools(profile, roles)
@@ -116,7 +118,7 @@ export default function EventDetailPage() {
         }
       })
     return () => { active = false }
-  }, [eventId, profile, officer, canEditStatus, attempt])
+  }, [eventId, profile, officer, canEditStatus, attempt, summaryRevision])
 
   const userByStudentId = useMemo(() => {
     const map = new Map<string, StudentInfo>()
@@ -199,7 +201,7 @@ export default function EventDetailPage() {
         </details>
       )}
 
-      {scanner && event.station_names && <StationMonitor key={event.event_id} event={event.event_id} org={scanner.org_id} names={event.station_names} manage={canEditStatus} />}
+      {scanner && event.station_names && <StationMonitor key={JSON.stringify([scanner.auth_user_id,scanner.id,scanner.org_id,event.event_id])} event={event.event_id} org={scanner.org_id} actor={scanner.id} manage={canEditStatus} />}
       <section className="home-paper" aria-label="Session windows">
         <div className="home-row"><h2>Session times</h2><small>Philippine time</small></div>
         <div className="session-windows">
@@ -293,8 +295,8 @@ export default function EventDetailPage() {
         )}
       </section>
 
-      {typeof event.verify_identity === 'boolean' && <AttendanceCases key={`${event.event_id}:${attempt}:${profile?.id}:${event.status}`}
-        event={event.event_id} completed={event.status === 'completed'} refresh={() => setAttempt(n => n + 1)} />}
+      {typeof event.verify_identity === 'boolean' && <AttendanceCases key={`${event.event_id}:${attempt}:${profile?.id}:${profile?.org_id}:${event.status}`}
+        event={event.event_id} completed={event.status === 'completed'} />}
       <section className="home-paper" aria-label="Scan history">
         <div className="section-header">
           <h2>{canEditStatus ? 'Scan history' : officer ? 'Scans I recorded' : 'My scans'}</h2>

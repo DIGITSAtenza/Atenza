@@ -1,101 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { apiConfigured } from '../lib/api'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Building2, Lock, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { apiConfigured, apiRequest } from '../lib/api'
 import { tableWrap } from '../lib/ui'
 import { isSuperAdmin } from '../lib/types'
-import { supabase } from '../lib/supabase'
-
-interface Org {
-  id: number
-  name: string
-  slug: string
-  is_active: boolean
-}
-
-interface Member {
-  user_id: number
-  is_admin: boolean
-  status: string
-  users?: {
-    student_id: string
-    first_name: string
-    last_name: string
-    section: string | null
-    year_level: string | null
-    is_active: number
-  } | null
-}
-
-interface CreateAdminResult {
-  ok: boolean
-  student_id: string
-  user_id: number
-  email: string
-}
+import { useOrganizations } from '../features/organizations/administration'
 
 export default function SuperAdminOrgPage() {
   const { orgId } = useParams()
   const id = Number(orgId)
   const { profile } = useAuth()
   const superAdmin = isSuperAdmin(profile)
-
-  const [org, setOrg] = useState<Org | null>(null)
-  const [members, setMembers] = useState<Member[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [middleInitial, setMiddleInitial] = useState('')
-  const [password, setPassword] = useState('')
-  const [creatingAdmin, setCreatingAdmin] = useState(false)
-
-  const [memberSid, setMemberSid] = useState('')
-  const [memberAdmin, setMemberAdmin] = useState(false)
-  const [addingMember, setAddingMember] = useState(false)
-
-  const loadOrg = useCallback(async () => {
-    if (!Number.isInteger(id) || id <= 0) {
-      return
-    }
-    setLoading(true)
-    setError(null)
-    const [{ data: orgRow, error: orgErr }, { data: memberRows, error: memberErr }] = await Promise.all([
-      supabase.from('organizations').select('id, name, slug, is_active').eq('id', id).maybeSingle(),
-      supabase
-        .from('memberships')
-        .select('user_id, is_admin, status, users:users(student_id, first_name, last_name, section, year_level, is_active)')
-        .eq('org_id', id)
-        .order('user_id', { ascending: true })
-        .returns<Member[]>(),
-    ])
-    if (orgErr) {
-      setError(orgErr.message)
-    } else {
-      setOrg((orgRow as Org | null) ?? null)
-    }
-    if (memberErr) {
-      setError(memberErr.message)
-    } else {
-      setMembers(memberRows ?? [])
-    }
-    setLoading(false)
-  }, [id])
-
-  useEffect(() => {
-    if (superAdmin) {
-      void loadOrg()
-    }
-  }, [superAdmin, loadOrg])
-
-  const activeMembers = useMemo(() => members.filter((m) => m.status === 'active'), [members])
-  const adminCount = useMemo(
-    () => activeMembers.filter((m) => m.is_admin).length,
-    [activeMembers]
-  )
 
   if (!superAdmin) {
     return (
@@ -116,130 +32,38 @@ export default function SuperAdminOrgPage() {
     )
   }
 
-  async function toggleActive() {
-    if (!org) {
-      return
-    }
-    const action = org.is_active ? 'Deactivate' : 'Activate'
-    if (!window.confirm(`${action} organization "${org.name}" (${org.slug})?`)) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.rpc('set_organization_active', {
-      p_org_id: org.id,
-      p_active: !org.is_active,
-    })
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`Organization ${org.is_active ? 'deactivated' : 'activated'}.`)
-      await loadOrg()
-    }
-  }
+  return <OrganizationDetail key={String(profile?.id)+'/'+id} id={id} />
+}
 
-  async function createOrgAdmin(e: React.FormEvent) {
+function OrganizationDetail({id}:{id:number}) {
+  const {orgs,loading,disabled,feedback,toggleActive,membership,ask,provision,cancel}=useOrganizations(id)
+  const org=orgs[0]
+  const members=org?.people ?? []
+  const blocked=disabled || !org?.is_active
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [middleInitial, setMiddleInitial] = useState('')
+  const [password, setPassword] = useState('')
+
+  const [memberSid, setMemberSid] = useState('')
+  const [memberAdmin, setMemberAdmin] = useState(false)
+
+  function createOrgAdmin(e:React.FormEvent) {
     e.preventDefault()
-    setError(null)
-    setNotice(null)
-    if (!apiConfigured) {
-      setError('Creating Auth logins requires the Hono API (VITE_API_BASE). Configure it to provision org admins.')
-      return
-    }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
-      return
-    }
-    setCreatingAdmin(true)
-    try {
-      const result = await apiRequest<CreateAdminResult>(`/api/super-admin/orgs/${id}/admins`, {
-        method: 'POST',
-        body: JSON.stringify({
-          first_name: firstName,
-          last_name: lastName,
-          middle_initial: middleInitial,
-          password,
-        }),
-      })
-      setNotice(`Org admin created. Login ID: ${result.student_id} — email ${result.email}`)
+    if (blocked || !apiConfigured) { return }
+    void provision({first_name:firstName.trim(),last_name:lastName.trim(),middle_initial:middleInitial.trim()},password,()=>{
       setFirstName('')
       setLastName('')
       setMiddleInitial('')
-      setPassword('')
-      await loadOrg()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create org admin')
-    } finally {
-      setCreatingAdmin(false)
-    }
+    })
+    setPassword('')
   }
 
-  async function addMember(e: React.FormEvent) {
+  function addMember(e:React.FormEvent) {
     e.preventDefault()
-    setError(null)
-    setNotice(null)
-    if (!memberAdmin && adminCount === 0) {
-      setError('This organization has no admin yet — create an org admin first.')
-      return
-    }
-    setAddingMember(true)
-    const { error: err } = await supabase.rpc('add_org_member', {
-      p_org_id: id,
-      p_student_id: memberSid.trim(),
-      p_is_admin: memberAdmin,
-    })
-    setAddingMember(false)
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`${memberSid.trim()} added to the organization.`)
-      setMemberSid('')
-      setMemberAdmin(false)
-      await loadOrg()
-    }
-  }
-
-  async function setAdmin(member: Member) {
-    const sid = member.users?.student_id ?? String(member.user_id)
-    const targetName = member.users ? `${member.users.last_name}, ${member.users.first_name} (${sid})` : sid
-    const promptText = member.is_admin
-      ? `Demote ${targetName} from organization admin to regular member?`
-      : `Promote ${targetName} to organization admin?`
-    if (!window.confirm(promptText)) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.rpc('set_membership_admin', {
-      p_org_id: id,
-      p_user_id: member.user_id,
-      p_is_admin: !member.is_admin,
-    })
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`${sid} ${member.is_admin ? 'demoted' : 'promoted'}.`)
-      await loadOrg()
-    }
-  }
-
-  async function removeMember(member: Member) {
-    const sid = member.users?.student_id ?? String(member.user_id)
-    if (!window.confirm(`Remove ${sid} from this organization?`)) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.rpc('remove_org_member', {
-      p_org_id: id,
-      p_user_id: member.user_id,
-    })
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`${sid} removed.`)
-      await loadOrg()
-    }
+    if (blocked || !org) { return }
+    ask({org,action:'add',subject:memberSid.trim()+' · '+(memberAdmin?'Administrator':'Member'),
+      fields:{student:memberSid.trim(),admin:memberAdmin},done:()=>{setMemberSid('');setMemberAdmin(false)}})
   }
 
   return (
@@ -255,7 +79,7 @@ export default function SuperAdminOrgPage() {
                 ) : (
                   <span className="status-badge status-inactive">Inactive</span>
                 )}{' '}
-                {activeMembers.length} active member(s) · {adminCount} admin(s)
+                {org.members} active member(s) · {org.admins} admin(s)
               </>
             ) : (
               'Loading organization…'
@@ -263,15 +87,21 @@ export default function SuperAdminOrgPage() {
           </p>
         </div>
         <div className="header-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => { void toggleActive() }} disabled={!org}>
+          <button type="button" className="btn btn-ghost" onClick={() => { if (org) { toggleActive(org) } }} disabled={!org || disabled}>
             {org?.is_active ? 'Deactivate Organization' : 'Activate Organization'}
           </button>
           <Link to="/super-admin" className="btn btn-ghost">← All Organizations</Link>
         </div>
       </section>
 
-      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
-      {notice && <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>}
+      {feedback}
+      {org && !org.is_active && <p role="status">Reactivate this organization to make changes.</p>}
+      {org && !org.admins && <p role="status">No active administrator. Add one before adding regular members.</p>}
+      {org?.pending.map(item=><div key={item.request} className="task-paper">
+        <strong>Incomplete administrator request · {item.login}</strong>
+        <p>{item.created} · Refresh to check completion. Cancel an abandoned request before starting over.</p>
+        <button type="button" className="btn btn-ghost" disabled={blocked} onClick={()=>cancel(org,item.request,item.login)}>Cancel request</button>
+      </div>)}
 
       <section className="task-paper">
         <div className="section-header">
@@ -313,8 +143,8 @@ export default function SuperAdminOrgPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={creatingAdmin}>
-            {creatingAdmin ? 'Creating…' : 'Create Org Admin'}
+          <button className="btn btn-primary" type="submit" disabled={blocked || !apiConfigured}>
+            Create Org Admin
           </button>
         </form>
         {!apiConfigured && (
@@ -345,8 +175,8 @@ export default function SuperAdminOrgPage() {
               <input type="checkbox" checked={memberAdmin} onChange={(e) => setMemberAdmin(e.target.checked)} /> Org admin
             </label>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={addingMember}>
-            {addingMember ? 'Adding…' : 'Add Member'}
+          <button className="btn btn-primary" type="submit" disabled={blocked || (!memberAdmin && !org?.admins)}>
+            Add Member
           </button>
         </form>
       </section>
@@ -400,10 +230,10 @@ export default function SuperAdminOrgPage() {
                     </td>
                     <td>
                       <div className="action-buttons">
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => { void setAdmin(m) }}>
+                        <button type="button" className="btn btn-sm btn-primary" disabled={blocked || m.status!=='active' || (m.is_admin && m.users.is_active===1 && org.admins<=1)} onClick={() => membership(org,m,m.is_admin?'demote':'promote')}>
                           {m.is_admin ? 'Demote' : 'Make Admin'}
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => { void removeMember(m) }}>
+                        <button type="button" className="btn btn-sm btn-danger" disabled={blocked || m.status!=='active' || (m.is_admin && m.users.is_active===1 && org.admins<=1)} onClick={() => membership(org,m,'remove')}>
                           Remove
                         </button>
                       </div>
@@ -414,6 +244,16 @@ export default function SuperAdminOrgPage() {
             </table>
           </div>
         )}
+      </section>
+      <section className="task-paper">
+        <h2>Organization activity</h2>
+        {!org?.history.length && <p>No activity recorded.</p>}
+        <ol className="case-list">
+          {org?.history.map((entry,index)=><li key={index}>
+            <strong>{entry.action.replace(/^org_/,'').replaceAll('_',' ')}</strong> · {entry.actor} · {entry.at}
+            <p>{entry.details}</p>
+          </li>)}
+        </ol>
       </section>
     </div>
   )
