@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { PendingScan, ScanStatus } from '../../lib/offline'
+import type { PendingScan } from '../../lib/offline'
 import { enqueueScan, listPendingScans, removePendingScan, retainPendingScan } from '../../lib/offline'
 import type { ScannerIdentity } from '../../lib/scannerIdentity'
 

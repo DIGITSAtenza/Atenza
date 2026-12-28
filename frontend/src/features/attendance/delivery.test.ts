@@ -35,7 +35,7 @@ it('keeps captures local while paused, permits manual replay and rejects another
 
 it('keeps the same committed capture across interrupted direct upload and replay', async () => {
   const capture = await enqueueScan(scan)
-  if (capture.duplicate) throw Error('Unexpected duplicate')
+  if (capture.duplicate) { throw Error('Unexpected duplicate') }
   expect(await list()).toEqual([capture.row])
   response.mockRejectedValueOnce(Error('connection dropped'))
   expect((await uploadScan(client, capture.row))?.status).toBe('retryable')
