@@ -1,3 +1,4 @@
+import { useReviewRevision } from '../features/attendance-reviews/ReviewProvider'
 import { isUpcomingEvent } from '../features/events/lifecycle'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -41,6 +42,7 @@ function summaryBadgeClass(overall: string | null) {
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>()
   const { profile, roles, scanner } = useAuth()
+  const summaryRevision = useReviewRevision('summary:' + eventId)
   const navigate = useNavigate()
   const canEditStatus = canCreateEvents(profile, roles)
   const officer = canUseOfficerTools(profile, roles)
@@ -116,7 +118,7 @@ export default function EventDetailPage() {
         }
       })
     return () => { active = false }
-  }, [eventId, profile, officer, canEditStatus, attempt])
+  }, [eventId, profile, officer, canEditStatus, attempt, summaryRevision])
 
   const userByStudentId = useMemo(() => {
     const map = new Map<string, StudentInfo>()
@@ -293,8 +295,8 @@ export default function EventDetailPage() {
         )}
       </section>
 
-      {typeof event.verify_identity === 'boolean' && <AttendanceCases key={`${event.event_id}:${attempt}:${profile?.id}:${event.status}`}
-        event={event.event_id} completed={event.status === 'completed'} refresh={() => setAttempt(n => n + 1)} />}
+      {typeof event.verify_identity === 'boolean' && <AttendanceCases key={`${event.event_id}:${attempt}:${profile?.id}:${profile?.org_id}:${event.status}`}
+        event={event.event_id} completed={event.status === 'completed'} />}
       <section className="home-paper" aria-label="Scan history">
         <div className="section-header">
           <h2>{canEditStatus ? 'Scan history' : officer ? 'Scans I recorded' : 'My scans'}</h2>

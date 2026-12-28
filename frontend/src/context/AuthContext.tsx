@@ -1,3 +1,4 @@
+import { ReviewProvider } from '../features/attendance-reviews/ReviewProvider'
 import {
   createContext,
   useCallback,
@@ -118,7 +119,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{ session, user, profile, roles, scanner, scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, refreshProfile }}
     >
-      {children}
+      <ReviewProvider org={profile?.org_id ?? 0} actor={profile?.id ?? 0} identity={user?.id ?? ''}>
+        {children}
+      </ReviewProvider>
     </AuthContext.Provider>
   )
 }
