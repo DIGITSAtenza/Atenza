@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ScanSyncProvider } from './context/ScanSync'
+import { NotificationProvider } from './features/notifications/NotificationProvider'
 import RouteGuard, { AdminGuard, LoadingPage, ManagementGuard, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
@@ -64,9 +65,19 @@ function App() {
   return (
     <AuthProvider>
       <ScanSyncProvider>
-      <BrowserRouter>
-        <RouteTitle />
-        <Suspense fallback={<LoadingPage />}>
+        <NotificationProvider>
+          <AppRouter />
+        </NotificationProvider>
+      </ScanSyncProvider>
+    </AuthProvider>
+  )
+}
+
+function AppRouter() {
+  return (
+    <BrowserRouter>
+      <RouteTitle />
+      <Suspense fallback={<LoadingPage />}>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           {FINANCE_ENABLED && (
@@ -272,10 +283,8 @@ function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        </Suspense>
-      </BrowserRouter>
-      </ScanSyncProvider>
-    </AuthProvider>
+      </Suspense>
+    </BrowserRouter>
   )
 }
 

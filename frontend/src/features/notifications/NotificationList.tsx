@@ -1,24 +1,47 @@
 import { Link } from 'react-router-dom'
 import { manilaTimestamp } from '../../lib/attendanceDate'
 import type { Notification } from '../../lib/types'
+import type { useNotifications } from './NotificationProvider'
 
 interface NotificationListProps {
-  items: Notification[]
-  emptyMessage?: string
+  inbox: ReturnType<typeof useNotifications>
+  unreadOnly?: boolean
 }
 
-export default function NotificationList({
-  items,
-  emptyMessage = 'No notifications yet.',
-}: NotificationListProps) {
-  if (items.length === 0) {
-    return (
-      <div className="empty-state">
-        <p>{emptyMessage}</p>
-      </div>
-    )
-  }
+export default function NotificationList({ inbox, unreadOnly }: NotificationListProps) {
+  const { items, unread, failed, readError, markRead, refresh } = inbox
+  return (
+    <>
+      {readError && (
+        <div className="flash-message flash-danger" role="alert">
+          Couldn’t mark notifications as read.{' '}
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => void markRead()}>Retry</button>
+        </div>
+      )}
+      {failed && (
+        <div className="flash-message flash-danger" role="alert">
+          Couldn’t refresh notifications.{' '}
+          <button type="button" className="btn btn-sm btn-ghost" onClick={refresh}>Retry</button>
+        </div>
+      )}
+      {!failed && (!items || (unreadOnly && !items.length && unread === null)) && (
+        <p className="small muted" role="status">Loading…</p>
+      )}
+      {items && items.length > 0 && <NotificationRows items={items} />}
+      {items?.length === 0 && !failed && (!unreadOnly || unread !== null) && (
+        <div className="empty-state">
+          {unreadOnly && unread !== 0 ? (
+            <p>Couldn’t confirm unread notifications. <button type="button" className="btn btn-sm btn-ghost" onClick={refresh}>Retry</button></p>
+          ) : (
+            <p>{unreadOnly ? 'All caught up — no unread notifications.' : 'No notifications yet.'}</p>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
 
+function NotificationRows({ items }: { items: Notification[] }) {
   return (
     <div className="notification-list">
       {items.map((n) => (
