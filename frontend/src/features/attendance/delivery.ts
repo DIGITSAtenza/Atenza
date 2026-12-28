@@ -14,6 +14,16 @@ export function replaySummary(r: ReplayCounts) {
   return `Synced ${r.synced}, duplicates ${r.duplicate}, retry ${r.retryable}, rejected ${r.rejected}, sent for review ${r.needs_review}, dismissed ${r.dismissed}.`
 }
 
+export function retrySummary(student: string, receipt: Outcome) {
+  if ('reason' in receipt) {
+    return { kind: 'warn' as const, text: `Still held for review: ${receipt.reason}` }
+  }
+  return {
+    kind: receipt.status === 'synced' || receipt.status === 'duplicate' ? 'ok' as const : 'warn' as const,
+    text: `${student}: ${receipt.status.replaceAll('_', ' ')}.`,
+  }
+}
+
 // The module owns delivery policy; offline.ts owns durable browser storage.
 const uploads = new Map<string, Promise<Outcome | null>>()
 const batches = new Set<string>()
