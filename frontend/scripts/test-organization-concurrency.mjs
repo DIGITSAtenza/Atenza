@@ -43,6 +43,18 @@ try {
   sql(`insert into public.users(id,student_id,first_name,last_name,section,year_level,gender,org_id,auth_user_id,is_active,is_verified,is_admin,is_super_admin)
     values (1,'ADMIN001','One','Admin','N/A','N/A','N/A',1,'${actor}',1,1,1,true),
            (2,'ADMIN002','Two','Admin','N/A','N/A','N/A',1,gen_random_uuid()::text,1,1,1,false);`)
+  sql("select setval(pg_get_serial_sequence('public.users','id'),2)")
+  const submit=key=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${actor}';
+    select public.student_import(1,1,'commit','[{"student_id":"0012345","last_name":"Test","first_name":"One",
+      "section":"AI11","gender":"F","year_level":"1st Year","decision":"create"}]','roster.csv','${key}')->>'created';
+    select pg_sleep(0.3); commit;`],options)
+  const key=randomUUID()
+  const simultaneous=await Promise.all([submit(key),submit(key),submit(randomUUID())])
+  assert.equal(simultaneous[0].stdout,simultaneous[1].stdout)
+  assert.equal(Number(simultaneous[0].stdout)+Number(simultaneous[2].stdout),1)
+  assert.equal(sql('select count(*) from atenza_reviews.student_imports').trim(),'2')
+  assert.equal(sql("select count(*) from public.users where student_id='0012345'").trim(),'1')
+  console.log('Simultaneous roster imports and retry passed.')
   const demote=id=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${actor}';
     select public.organization_admin(1,'demote','{"user":${id},"expected":true,"reason":"Rotation"}');
     select pg_sleep(0.4); commit;`],options)

@@ -1,4 +1,4 @@
-// Phase 4 smoke test: bulk_import_profiles, set_user_active, assign/remove_officer, claim_profile.
+// Phase 4 smoke test: student_import, set_user_active, assign/remove_officer, claim_profile.
 // Reads SUPABASE_URL + SUPABASE_ANON_KEY + SUPABASE_SERVICE_ROLE_KEY from env.
 import { createClient } from '@supabase/supabase-js';
 
@@ -26,14 +26,17 @@ let uidB;
 
 // 1) bulk import
 {
-  const { data, error } = await client.rpc('bulk_import_profiles', {
+  const { data, error } = await client.rpc('student_import', {
+    p_org: (await client.rpc('current_org_id')).data,
+    p_actor: (await client.rpc('current_profile_id')).data,
+    p_request: crypto.randomUUID(), p_file: 'smoke-phase4.csv', p_action: 'commit',
     p_rows: [
-      { student_id: SID_A, last_name: 'ClaimerA', first_name: 'Test', section: 'AI11', year_level: '1st Year', gender: 'Male', email: EMAIL_A },
-      { student_id: SID_B, last_name: 'ClaimerB', first_name: 'Test', section: 'AI12', year_level: '1st Year', gender: 'Female' },
-      { student_id: 'abc', last_name: 'Bad', first_name: 'Bad', section: 'x', year_level: 'x', gender: 'x' },
+      { decision: 'create', student_id: SID_A, last_name: 'ClaimerA', first_name: 'Test', section: 'AI11', year_level: '1st Year', gender: 'Male', email: EMAIL_A },
+      { decision: 'create', student_id: SID_B, last_name: 'ClaimerB', first_name: 'Test', section: 'AI12', year_level: '1st Year', gender: 'Female' },
+      { decision: 'create', student_id: 'abc', last_name: 'Bad', first_name: 'Bad', section: 'x', year_level: 'x', gender: 'x' },
     ],
   });
-  pass('bulk_import returns counts', !!data && data.inserted === 2 && data.skipped === 1 && (data.errors ?? []).length === 1,
+  pass('bulk_import returns counts', !!data && data.created === 2 && data.skipped === 1 && data.statuses[2] === 'invalid',
     JSON.stringify(data ?? error?.message));
   const { data: us } = await client.from('users').select('id, student_id').in('student_id', [SID_A, SID_B]);
   uidA = us?.find((u) => u.student_id === SID_A)?.id;
