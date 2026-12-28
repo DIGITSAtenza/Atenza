@@ -39,7 +39,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const user = session?.user ?? null
-  const { identity, loading, profileUnavailable, scanVerified, loadIdentity, resetIdentity } = useIdentityHydration(user?.id)
+  const { identity, loading, profileUnavailable, scanVerified, hydration } = useIdentityHydration(user?.id)
   const { profile, roles, scanner } = identity
   const [recovery, setRecovery] = useState(false)
 
@@ -53,23 +53,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, session) => {
       const id = session?.user.id
       clearTimeout(timer)
+      hydration.setAccount(id, event === 'SIGNED_OUT')
       if (id !== account || !id) {
-        const clearCache = event === 'SIGNED_OUT' || !!account && account !== id
-        resetIdentity(Boolean(id), clearCache)
         setRecovery(false)
       }
       account = id
       setSession(session)
       // Run Supabase calls outside the auth callback's session lock.
-      if (id) { timer = setTimeout(() => { void loadIdentity(id) }, 0) }
+      if (id) { timer = setTimeout(() => { void hydration.load(id) }, 0) }
       if (event === 'PASSWORD_RECOVERY') { setRecovery(true) }
     })
 
     return () => {
       clearTimeout(timer)
+      hydration.dispose()
       subscription.unsubscribe()
     }
-  }, [loadIdentity, resetIdentity])
+  }, [hydration])
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -111,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const refreshProfile = useCallback(async () => {
-    if (user) { await loadIdentity(user.id) }
-  }, [user, loadIdentity])
+    if (user) { await hydration.load(user.id) }
+  }, [user, hydration])
 
   return (
     <AuthContext.Provider

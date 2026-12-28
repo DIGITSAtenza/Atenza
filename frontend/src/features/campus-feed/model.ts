@@ -1,3 +1,4 @@
+import { isUpcomingEvent } from '../events/lifecycle'
 import type { StudentEvent } from '../../lib/studentEvents'
 import type { Announcement } from '../../lib/types'
 
@@ -15,11 +16,11 @@ export interface FeedComposition {
 }
 
 export function composeFeed(posts: readonly FeedPost[] | null, events: readonly StudentEvent[] | null, today: string): FeedComposition {
-  const upcoming = (events ?? []).filter((event) => event.event_date >= today && !['completed', 'cancelled'].includes(event.status ?? ''))
+  const upcoming = (events ?? []).filter((event) => isUpcomingEvent(event, today))
   const announcements = (posts ?? []).map((post) => ({
     key: `post:${post.id}`,
     post,
-    event: events?.find((event) => event.event_id === post.event_id),
+    event: upcoming.find((event) => event.event_id === post.event_id),
   }))
   const calendar = upcoming.map((event) => ({ key: `event:${event.event_id}`, event }))
   const first = upcoming[0]

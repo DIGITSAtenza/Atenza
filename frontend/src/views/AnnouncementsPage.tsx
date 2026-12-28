@@ -5,7 +5,8 @@ import Modal from '../components/Modal'
 import NotificationList from '../features/notifications/NotificationList'
 import { supabase } from '../lib/supabase'
 import { canPostAnnouncements } from '../lib/types'
-import type { Announcement, Notification } from '../lib/types'
+import type { Announcement } from '../lib/types'
+import { useNotifications } from '../features/notifications/NotificationProvider'
 
 interface AnnouncementRow extends Announcement {
   events?: { event_name: string } | null
@@ -22,48 +23,34 @@ export default function AnnouncementsPage() {
   const canPost = canPostAnnouncements(profile, roles)
 
   const [items, setItems] = useState<AnnouncementRow[] | null>(null)
-  const [notifs, setNotifs] = useState<Notification[]>([])
+  const inbox = useNotifications('all')
   const [error, setError] = useState<string | null>(null)
   const [events, setEvents] = useState<{ event_id: string; event_name: string; event_date: string }[]>([])
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [markingRead, setMarkingRead] = useState(false)
   const [pushMsg, setPushMsg] = useState<string | null>(null)
   const [form, setForm] = useState({ event_id: '', title: '', message: '', priority: 'normal' })
 
   const load = useCallback(async () => {
-    const [annRes, eventsRes, notifRes] = await Promise.all([
+    const [annRes, eventsRes] = await Promise.all([
       supabase
         .from('announcements')
         .select('*, events(event_name)')
         .order('created_at', { ascending: false })
-        .limit(50),
+        .limit(50).returns<AnnouncementRow[]>(),
       supabase.from('events').select('event_id, event_name, event_date').order('event_date', { ascending: false }),
-      profile
-        ? supabase
-            .from('notifications')
-            .select('*')
-            .eq('user_id', profile.id)
-            .order('created_at', { ascending: false })
-            .limit(30)
-        : Promise.resolve({ data: [], error: null }),
     ])
     if (annRes.error) {
       setError(annRes.error.message)
     } else {
-      setItems((annRes.data ?? []) as AnnouncementRow[])
+      setItems(annRes.data)
     }
-    setEvents((eventsRes.data ?? []) as { event_id: string; event_name: string; event_date: string }[])
-    if (notifRes.error) {
-      setError(notifRes.error.message)
-    } else {
-      setNotifs((notifRes.data ?? []) as Notification[])
-    }
-  }, [profile])
+    setEvents(eventsRes.data ?? [])
+  }, [])
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, profile])
 
   async function post(e: React.FormEvent) {
     e.preventDefault()
@@ -94,6 +81,7 @@ export default function AnnouncementsPage() {
     setForm({ event_id: '', title: '', message: '', priority: 'normal' })
     setShowForm(false)
     void load()
+    inbox.refresh()
   }
 
   async function enablePush() {
@@ -104,27 +92,6 @@ export default function AnnouncementsPage() {
     const permission = await Notification.requestPermission()
     setPushMsg(`Notifications: ${permission}`)
   }
-
-  async function markAllRead() {
-    if (!profile || markingRead) {
-      return
-    }
-    setMarkingRead(true)
-    setError(null)
-    const { error: updateError } = await supabase
-      .from('notifications')
-      .update({ is_read: 1 })
-      .eq('user_id', profile.id)
-    setMarkingRead(false)
-    if (updateError) {
-      setError(`Could not mark notifications as read: ${updateError.message}. Please try again.`)
-      return
-    }
-    window.dispatchEvent(new Event('atenza:notifications-read'))
-    setNotifs((prev) => prev.map((n) => ({ ...n, is_read: 1 })))
-  }
-
-  const unreadCount = notifs.filter((n) => !n.is_read).length
 
   return (
     <div className="campus-task campus-inbox">
@@ -186,16 +153,17 @@ export default function AnnouncementsPage() {
       <section className="events-section">
         <div className="section-header">
           <h2>Your notifications</h2>
+          <span className="badge badge-muted">{inbox.unread ?? '—'} unread</span>
           <button
             className="btn btn-sm btn-ghost"
             type="button"
-            disabled={markingRead || unreadCount === 0}
-            onClick={() => { void markAllRead() }}
+            disabled={inbox.saving || inbox.unread === 0}
+            onClick={() => { void inbox.markRead() }}
           >
-            {markingRead ? 'Updating…' : 'Mark all read'}
+            {inbox.saving ? 'Updating…' : 'Mark all read'}
           </button>
         </div>
-        <NotificationList items={notifs} emptyMessage="No notifications yet." />
+        <NotificationList inbox={inbox} />
       </section>
 
       {canPost && showForm && (

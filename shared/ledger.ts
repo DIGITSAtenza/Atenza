@@ -390,7 +390,7 @@ export function post(b: Book, actor: string, cmd: Command, id: string, at: strin
     check(
       !b.log.some(
         (x) => pending(b, x) || openCase(b, x) || (x.action === 'transfer' && !child(b, x.id, 'accept')),
-      ),
+      ) && !(b.attendanceHolds?.some((h) => h.period === period) ?? false),
       'Resolve pending items before closing.',
     )
     if (action === 'close') {

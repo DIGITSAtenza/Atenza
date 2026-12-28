@@ -22,9 +22,9 @@ import ThemeToggle from './ThemeToggle'
 import { CampusSearch } from '../features/campus-feed/CampusSearch'
 import { CampusFeedContext } from '../features/campus-feed/context'
 import Modal from './Modal'
-import { listPendingScans } from '../lib/offline'
 import { FINANCE_ENABLED } from '../lib/features'
 import { useScanSync } from '../context/ScanSync'
+import { useUnreadCount } from '../features/notifications/NotificationProvider'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
 const BGM_KEY = 'digits-background-music-muted'
@@ -44,14 +44,13 @@ interface OrgOption {
 }
 
 // Route changes remount this layout. Reuse only the current profile's display data.
-const badges = new WeakMap<object, { value: number; checked: number }>()
 const organizationLists = new WeakMap<object, { rows: OrgOption[]; expires: number }>()
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { profile, roles, scanner, session, signOut, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [unread, setUnread] = useState(0)
+  const unread = useUnreadCount()
   const [orgs, setOrgs] = useState<OrgOption[]>([])
   const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
   const [switchingOrg, setSwitchingOrg] = useState(false)
@@ -69,7 +68,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
-  const { replay, syncing, canSend } = useScanSync()
+  const { replay, syncing, canSend, queueSnapshot, refreshQueue } = useScanSync()
   const [logoutCount, setLogoutCount] = useState<number | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
@@ -84,64 +83,6 @@ export default function Layout({ children }: { children: ReactNode }) {
   const startedRef = useRef(false)
   const accountTriggerRef = useRef<HTMLButtonElement | null>(null)
   const accountMenuRef = useRef<HTMLDivElement | null>(null)
-
-  // Spread periodic requests out after a group signs in at the same time.
-  useEffect(() => {
-    setUnread(0)
-    if (!profile) {return}
-    const pid = profile.id
-    const orgId = profile.org_id
-    let active = true
-    let busy = false
-    const badge = badges.get(profile) ?? { value: 0, checked: 0 }
-    badges.set(profile, badge)
-    setUnread(badge.value)
-    let timer: number | undefined
-    function schedule() {
-      window.clearTimeout(timer)
-      if (!active || document.hidden || !navigator.onLine || busy) {return}
-      const delay = Math.max(0, badge.checked + 60_000 - Date.now())
-      timer = window.setTimeout(() => {
-        void count()
-      }, delay + (badge.checked ? Math.random() * 5000 : 0))
-    }
-    async function count() {
-      if (!active || document.hidden || !navigator.onLine || busy) {return}
-      busy = true
-      const checked = Date.now()
-      try {
-        const { count, error } = await supabase.from('notifications')
-          .select('id', { count: 'exact', head: true })
-          .eq('org_id', orgId).eq('user_id', pid).eq('is_read', 0)
-        if (active) {
-          badge.checked = checked
-          if (!error) {
-            badge.value = count ?? 0
-            setUnread(badge.value)
-          }
-        }
-      } finally {
-        busy = false
-        schedule()
-      }
-    }
-    const onNotificationsRead = () => {
-      void count()
-    }
-    schedule()
-    document.addEventListener('visibilitychange', schedule)
-    window.addEventListener('online', schedule)
-    window.addEventListener('offline', schedule)
-    window.addEventListener('atenza:notifications-read', onNotificationsRead)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', schedule)
-      window.removeEventListener('online', schedule)
-      window.removeEventListener('offline', schedule)
-      window.removeEventListener('atenza:notifications-read', onNotificationsRead)
-    }
-  }, [profile])
 
   // -- organization switcher
   useEffect(() => {
@@ -316,10 +257,10 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   async function logout(preserve = false) {
     if (scanner && !preserve) {
-      try {
-        const remaining = await listPendingScans(scanner.id, scanner.org_id, scanner.auth_user_id)
-        if (remaining.length) { setLogoutCount(remaining.length); return }
-      } catch { setLogoutCount(-1); return }
+      const remaining = await refreshQueue()
+      if (remaining === undefined) { return }
+      if (remaining === null) { setLogoutCount(-1); return }
+      if (remaining.length) { setLogoutCount(remaining.length); return }
     }
     setLogoutCount(null)
     const error = await signOut()
@@ -404,7 +345,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="campus-rule" />
           <h2>Scanning</h2>
           <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan attendance</NavLink>
-          <NavLink to="/offline" className="campus-navlink"><ClipboardCheck />Sync &amp; reviews</NavLink>
+          <NavLink to="/offline" className="campus-navlink">
+            <ClipboardCheck />Sync &amp; reviews
+            {queueSnapshot.error ? ' · Check queue' : !!queueSnapshot.rows?.length && ` (${queueSnapshot.rows.length})`}
+          </NavLink>
         </>
       )}
       {(isOfficer || canAccessAdmin || superAdmin) && (
@@ -512,10 +456,10 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Link
               to="/notifications"
               className="campus-round"
-              aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+              aria-label={unread === null ? 'Notifications, unread count unavailable' : `Notifications, ${unread} unread`}
             >
               <Bell />
-              {unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
+              {unread !== null && unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
             </Link>
             <button
               type="button"
@@ -567,7 +511,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/notifications" className="campus-event">
               <Bell />
-              <span><b>Notifications</b><small>{unread > 0 ? `${unread} unread` : 'View your inbox'}</small></span>
+              <span><b>Notifications</b><small>{unread ? `${unread} unread` : 'View your inbox'}</small></span>
             </Link>
           </div>
         </aside>}

@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useAuth } from './AuthContext'
-import { replaySummary } from '../features/attendance/delivery'
 import { onNetworkChange } from '../lib/offline'
-import { attendanceQueue } from '../features/attendance/delivery'
+import { createQueueStore } from '../features/attendance/queueStore'
+import { attendanceQueue, replaySummary } from '../features/attendance/delivery'
 import type { DeliveryResult } from '../features/attendance/delivery'
 import { supabase } from '../lib/supabase'
 import { useOfflineMode } from '../lib/useOfflineMode'
@@ -21,10 +21,30 @@ function useQueueSync() {
   const scope = `${uid}:${org}:${officer}`
   const active = useRef('')
   const onResult = useRef<((id: string, result: DeliveryResult) => void) | null>(null)
-  const [queueRevision, setQueueRevision] = useState(0)
   const [syncing, setSyncing] = useState(false)
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
+  const queue = useMemo(() => createQueueStore(officer, org, uid), [officer, org, uid])
+  const currentQueue = useRef(queue)
+  useLayoutEffect(() => {
+    currentQueue.current = queue
+    return () => queue.invalidate()
+  }, [queue])
+  const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.get)
+
+  const refreshQueue = queue.refresh
+  useEffect(() => {
+    const refresh = () => { void refreshQueue() }
+    refresh()
+    window.addEventListener('pageshow', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      window.removeEventListener('pageshow', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [refreshQueue])
 
   useLayoutEffect(() => {
     active.current = canSend ? scope : ''
@@ -41,9 +61,9 @@ function useQueueSync() {
     }
     return attendanceQueue(supabase, { id: officer, org_id: org, auth_user_id: uid }, {
       blocked, paused,
-      changed: () => setQueueRevision(v => v + 1),
+      changed: () => { void refreshQueue() },
       result: (id, outcome) => {
-        if (active.current && active.current !== scope) {
+        if (currentQueue.current !== queue) {
           return
         }
         onResult.current?.(id, outcome)
@@ -52,7 +72,7 @@ function useQueueSync() {
         }
       },
     })
-  }, [uid, org, officer, scope, blocked, paused])
+  }, [uid, org, officer, queue, blocked, paused, refreshQueue])
   const replay = useCallback(async (manual = false) => {
     const queue = getQueue()
     if (!queue) {
@@ -88,7 +108,7 @@ function useQueueSync() {
     }
   }, [canSend, enabled, replay])
 
-  return { online, canSend, getQueue, queueRevision, offlineMode: enabled, toggle, syncing, revision, message, onResult, replay }
+  return { online, canSend, getQueue, queueSnapshot, refreshQueue, offlineMode: enabled, toggle, syncing, revision, message, onResult, replay }
 }
 
 const ScanSync = createContext<ReturnType<typeof useQueueSync> | null>(null)

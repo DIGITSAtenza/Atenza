@@ -27,3 +27,4 @@ enabled = true
 [env.staging.vars]
 ALLOWED_ORIGINS = "https://atenza-staging.pages.dev"
 ANDROID_PACKAGE_NAME = "ph.edu.digits.attendance"
+FINANCE_ENABLED = "true"

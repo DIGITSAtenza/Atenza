@@ -7,6 +7,7 @@ export interface Env {
   SUPABASE_URL: string
   SUPABASE_ANON_KEY: string
   SUPABASE_SERVICE_ROLE_KEY: string
+  FINANCE_ENABLED?: string
   ALLOWED_ORIGINS?: string
   ANDROID_SHA256_CERT_FINGERPRINT?: string
   ANDROID_PACKAGE_NAME?: string

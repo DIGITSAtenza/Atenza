@@ -19,12 +19,18 @@ import {
   serviceRest,
   serviceRestVoid,
   SupabaseError,
+  userRest,
 } from './lib/supabase'
 import { parseScanRequest, ScanValidationError } from './lib/scan'
-import type { ScanRequest, ScanRpcResult } from './lib/scan'
+import type { ParsedScan, ScanRequest, ScanRpcResult } from './lib/scan'
 
 const MAX_BATCH_SIZE = 200
 const MAX_BODY_BYTES = 256 * 1024
+const MAX_BATCH_ERRORS = 20
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const STAGING_SUPABASE_URL = 'https://dvnsnsfcltfoysfslxnu.supabase.co'
+const TEXT_ENCODER = new TextEncoder()
 
 interface FinanceBody {
   org?: unknown
@@ -70,9 +76,13 @@ async function readJsonBody<T extends object>(c: Context<AppEnv>): Promise<T | n
   if (Number.isFinite(length) && length > MAX_BODY_BYTES) {
     throw new HTTPException(413, { message: 'Request body too large' })
   }
+  const raw = await c.req.text()
+  if (TEXT_ENCODER.encode(raw).byteLength > MAX_BODY_BYTES) {
+    throw new HTTPException(413, { message: "Request body too large" })
+  }
   let parsed: T
   try {
-    parsed = await c.req.json<T>()
+    parsed = await new Response(raw).json<T>()
   } catch {
     throw new HTTPException(400, { message: 'JSON body required' })
   }
@@ -159,18 +169,42 @@ async function nextAdminLogin(env: AppEnv['Bindings']): Promise<string> {
   return `ADMIN${String(Math.max(max + 1, 1)).padStart(3, '0')}`
 }
 
+function mapFinanceError(error: SupabaseError): { status: 400 | 403 | 409; message: string } {
+  if (/ledger changed/i.test(error.message)) {
+    return { status: 409, message: 'Records changed. Refresh before submitting.' }
+  }
+  if (
+    /pending attendance review|duplicate request id/i.test(error.message) ||
+    error.code === '23505'
+  ) {
+    return { status: 409, message: error.message }
+  }
+  if (
+    error.status === 403 ||
+    error.code === 'PGRST116' ||
+    /no rows|not found|membership|permission/i.test(error.message)
+  ) {
+    return { status: 403, message: 'Active organization membership required.' }
+  }
+  return { status: 400, message: error.message }
+}
+
 async function performScan(
   env: AppEnv['Bindings'],
   token: string,
-  input: ScanRequest,
+  parsed: ParsedScan,
 ): Promise<ScanRpcResult> {
-  const parsed = parseScanRequest(input)
-  return rpc<ScanRpcResult>(env, token, 'record_scan', {
+  const args = {
     p_student_id: parsed.studentId,
     p_event_id: parsed.eventId,
     p_session_type: parsed.sessionType,
     p_scan_time: parsed.scanTime ?? null,
-  })
+    p_client_scan_id: parsed.clientScanId,
+    p_org_id: parsed.orgId,
+    p_scanned_by: parsed.scannedBy,
+    p_note: parsed.note,
+  }
+  return rpc<ScanRpcResult>(env, token, 'record_scan', args)
 }
 
 export function createApp() {
@@ -209,6 +243,7 @@ export function createApp() {
         'GET /api/me',
         'POST /api/scan-qr',
         'POST /api/scan-qr/batch',
+        'POST /api/finance',
         'POST /api/admin/users/:id/delete',
         'POST /api/super-admin/orgs/:orgId/admins',
       ],
@@ -233,7 +268,10 @@ export function createApp() {
   // Staging-only finance ledger journal proxy.
   app.post('/api/finance', requireUser, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    if (c.env.SUPABASE_URL.replace(/\/$/, '') !== 'https://dvnsnsfcltfoysfslxnu.supabase.co') {
+    const financeEnabled =
+      c.env.FINANCE_ENABLED === 'true' ||
+      c.env.SUPABASE_URL.replace(/\/+$/, '') === STAGING_SUPABASE_URL
+    if (!financeEnabled) {
       throw new HTTPException(404, { message: 'Finance testing is staging only.' })
     }
     const input = await readJsonBody<FinanceBody>(c)
@@ -241,23 +279,35 @@ export function createApp() {
       throw new HTTPException(400, { message: 'Organization required' })
     }
     const request = str(input.request)
-    const journal = (entries: Book['log'] | null) =>
-      serviceRest<Book & { actor: string }>(c.env, '/rest/v1/rpc/finance_journal', {
-        method: 'POST',
-        body: JSON.stringify({
-          p_auth: c.get('authUser').id,
-          p_org: input.org,
-          p_request: request || null,
-          p_version: str(input.revision),
-          p_entries: entries,
-        }),
-      })
-    const book = await journal(null)
-    const { actor } = book
     const { commands } = input
-    if (!commands) {
-      return c.json(project(book, actor))
+    if (commands && !UUID_PATTERN.test(request)) {
+      return c.json({ error: 'Valid request UUID required' }, 400)
     }
+    if (request && !UUID_PATTERN.test(request)) {
+      return c.json({ error: 'Valid request UUID required' }, 400)
+    }
+    const journal = (entries: Book['log'] | null) => serviceRest<Book & { actor: string }>(c.env, '/rest/v1/rpc/finance_journal', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_auth: c.get('authUser').id,
+        p_org: input.org,
+        p_request: request || null,
+        p_version: str(input.revision),
+        p_entries: entries,
+      }),
+    })
+    let book: Book & { actor: string }
+    try {
+      book = await journal(null)
+    } catch (error) {
+      if (error instanceof SupabaseError) {
+        const mapped = mapFinanceError(error)
+        return c.json({ error: mapped.message }, mapped.status)
+      }
+      throw error
+    }
+    const { actor } = book
+    if (!commands) { return c.json(project(book, actor)) }
     if (!Array.isArray(commands) || !commands.length || commands.length > MAX_BATCH_SIZE || !request) {
       throw new HTTPException(400, { message: 'Invalid batch' })
     }
@@ -275,8 +325,16 @@ export function createApp() {
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : 'Invalid transaction' }, 400)
     }
-    const saved = await journal(book.log.slice(start))
-    return c.json(project(saved, saved.actor))
+    try {
+      const saved = await journal(book.log.slice(start))
+      return c.json(project(saved, saved.actor))
+    } catch (error) {
+      if (error instanceof SupabaseError) {
+        const mapped = mapFinanceError(error)
+        return c.json({ error: mapped.message }, mapped.status)
+      }
+      throw error
+    }
   })
 
   // Single scan: mirrors the legacy POST /api/scan-qr shape, but writes through
@@ -288,11 +346,14 @@ export function createApp() {
     }
 
     try {
-      const result = await performScan(c.env, c.get('token'), body)
+      const parsed = parseScanRequest(body)
+      const result = await performScan(c.env, c.get('token'), parsed)
       return c.json({
         success: true,
         message: `${result.student_name ?? 'Student'} recorded: ${result.session_type ?? 'scan'}`,
         status: result.attendance_status ?? 'Present',
+        scan_status: result.status,
+        client_scan_id: result.client_scan_id,
         student_name: result.student_name,
         section: result.section,
       })
@@ -301,8 +362,14 @@ export function createApp() {
         return c.json({ error: error.message }, 400)
       }
       if (error instanceof SupabaseError) {
+        if (error.code === 'AT423') {
+          return c.json({ error: error.message, code: error.code }, 423)
+        }
         const duplicate = /already scanned/i.test(error.message)
-        return c.json({ error: error.message, already_scanned: duplicate }, duplicate ? 409 : 400)
+        return c.json(
+          { error: error.message, already_scanned: duplicate, code: error.code },
+          duplicate ? 409 : 400,
+        )
       }
       throw error
     }
@@ -333,9 +400,9 @@ export function createApp() {
         continue
       }
 
-      let studentId: string
+      let parsed: ParsedScan
       try {
-        studentId = parseScanRequest(scan).studentId
+        parsed = parseScanRequest(scan)
       } catch (error) {
         failed += 1
         errors.push(error instanceof Error ? error.message : 'invalid scan')
@@ -343,8 +410,12 @@ export function createApp() {
       }
 
       try {
-        await performScan(c.env, c.get('token'), scan)
-        syncedIndexes.push(index)
+        const result = await performScan(c.env, c.get('token'), parsed)
+        if (result.status === 'duplicate') {
+          alreadyScannedIndexes.push(index)
+        } else {
+          syncedIndexes.push(index)
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'scan failed'
         if (error instanceof SupabaseError && /already scanned/i.test(message)) {
@@ -352,7 +423,7 @@ export function createApp() {
         } else {
           failed += 1
         }
-        errors.push(`${studentId}: ${message}`)
+        errors.push(`${parsed.studentId}: ${message}`)
       }
     }
 
@@ -362,7 +433,7 @@ export function createApp() {
       failed,
       synced_indexes: syncedIndexes,
       already_scanned_indexes: alreadyScannedIndexes,
-      errors: errors.slice(0, 5),
+      errors: errors.slice(0, MAX_BATCH_ERRORS),
     })
   })
 
@@ -381,7 +452,11 @@ export function createApp() {
 
     let rows: { auth_user_id?: string | null; student_id?: string }[]
     try {
-      rows = await serviceRest(c.env, `/rest/v1/users?id=eq.${id}&select=auth_user_id,student_id`)
+      rows = await userRest(
+        c.env,
+        token,
+        `/rest/v1/users?id=eq.${id}&select=auth_user_id,student_id`,
+      )
     } catch (error) {
       if (error instanceof SupabaseError) {
         return c.json({ error: `Lookup failed: ${error.message}` }, 502)
@@ -398,7 +473,8 @@ export function createApp() {
       await rpcVoid(c.env, token, 'delete_user_local', { p_user_id: id })
     } catch (error) {
       if (error instanceof SupabaseError) {
-        return c.json({ error: error.message }, 400)
+        const status = /^user not found$/i.test(error.message) ? 404 : 400
+        return c.json({ error: error.message }, status)
       }
       throw error
     }
@@ -445,8 +521,13 @@ export function createApp() {
     if (!firstName || !lastName) {
       return c.json({ error: 'First and last name are required' }, 400)
     }
-    if (password.length < 6) {
-      return c.json({ error: 'Password must be at least 6 characters' }, 400)
+    if (password.length < 8) {
+      return c.json({ error: 'Password must be at least 8 characters' }, 400)
+    }
+
+    const rawEmail = str(body.email).toLowerCase()
+    if (rawEmail && !EMAIL_PATTERN.test(rawEmail)) {
+      return c.json({ error: 'Invalid email address' }, 400)
     }
 
     const orgs = await serviceRest<{ id: number }[]>(
@@ -457,8 +538,8 @@ export function createApp() {
       return c.json({ error: 'Organization not found' }, 404)
     }
 
-    const studentId = await nextAdminLogin(c.env)
-    const email = (str(body.email) || `${studentId.toLowerCase()}@digits.edu.ph`).toLowerCase()
+    let studentId = await nextAdminLogin(c.env)
+    const email = rawEmail || `${studentId.toLowerCase()}@digits.edu.ph`
 
     let authUserId: string
     try {
@@ -471,30 +552,43 @@ export function createApp() {
     }
 
     try {
-      const rows = await serviceRest<{ id: number }[]>(c.env, '/rest/v1/users', {
-        method: 'POST',
-        headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({
-          student_id: studentId,
-          last_name: lastName,
-          first_name: firstName,
-          middle_initial: middleInitial || null,
-          section: 'N/A',
-          year_level: 'N/A',
-          gender: 'N/A',
-          email,
-          is_verified: 1,
-          is_active: 1,
-          is_admin: 1,
-          auth_user_id: authUserId,
-          org_id: orgId,
-        }),
-      })
-
-      const userId = rows[0]?.id
-      if (!userId) {
-        throw new SupabaseError('User insert returned no id', 502)
+      let userId: number | undefined
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const rows = await serviceRest<{ id: number }[]>(c.env, '/rest/v1/users', {
+            method: 'POST',
+            headers: { Prefer: 'return=representation' },
+            body: JSON.stringify({
+              student_id: studentId,
+              last_name: lastName,
+              first_name: firstName,
+              middle_initial: middleInitial || null,
+              section: 'N/A',
+              year_level: 'N/A',
+              gender: 'N/A',
+              email,
+              is_verified: 1,
+              is_active: 1,
+              is_admin: 1,
+              auth_user_id: authUserId,
+              org_id: orgId,
+            }),
+          })
+          userId = rows[0]?.id
+          break
+        } catch (error) {
+          const collision =
+            error instanceof SupabaseError &&
+            (error.code === '23505' || /student_id/i.test(error.message))
+          if (collision && attempt < 2) {
+            studentId = await nextAdminLogin(c.env)
+            continue
+          }
+          throw error
+        }
       }
+
+      if (!userId) { throw new SupabaseError('User insert returned no id', 502) }
 
       // The users AFTER INSERT trigger creates the membership from is_admin;
       // upsert here so a pre-existing membership is promoted safely.

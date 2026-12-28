@@ -1,56 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ReviewInbox } from '../components/AttendanceCases'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import Modal from '../components/Modal'
+import CreateEventDialog from '../features/events/CreateEventDialog'
 import { supabase } from '../lib/supabase'
-import { invalidateStudentEvents } from '../lib/studentEvents'
-import { saveEventStatus } from '../lib/eventStatus'
+import EventActions from '../features/events/EventActions'
+import { isUpcomingEvent } from '../features/events/lifecycle'
+import { loadManagementEvents } from '../features/events/management'
+import type { ManagementEvent } from '../features/events/management'
 import { manilaDate } from '../lib/attendanceDate'
-import { CalendarDays, ChartNoAxesCombined, Check, CircleCheck, Download, Lock, Megaphone, Plus, ScanLine, Settings, ShieldCheck, Users, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesCombined, Check, CircleCheck, Download, Lock, Megaphone, Plus, ScanLine, Settings, ShieldCheck, Users } from 'lucide-react'
 import { FINANCE_ENABLED } from '../lib/features'
 import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
 import { tableWrap } from '../lib/ui'
 import { canAccessAdminPanel, canCreateEvents, managementRedirect } from '../lib/types'
-import type { AttendanceEvent, AttendanceRecord } from '../lib/types'
-
-const DEFAULT_TIMES = {
-  am_timein_start: '08:00',
-  am_timein_cutoff: '09:00',
-  am_timeout_start: '11:30',
-  am_timeout_cutoff: '12:30',
-  pm_timein_start: '13:00',
-  pm_timein_cutoff: '14:00',
-  pm_timeout_start: '16:30',
-  pm_timeout_cutoff: '17:30',
-}
-
-interface EventForm {
-  event_name: string
-  description: string
-  event_date: string
-  venue: string
-  has_am_session: boolean
-  am_timein_start: string
-  am_timein_cutoff: string
-  am_timeout_start: string
-  am_timeout_cutoff: string
-  has_pm_session: boolean
-  pm_timein_start: string
-  pm_timein_cutoff: string
-  pm_timeout_start: string
-  pm_timeout_cutoff: string
-}
-
-const BLANK_FORM: EventForm = {
-  event_name: '',
-  description: '',
-  event_date: '',
-  venue: '',
-  has_am_session: true,
-  ...DEFAULT_TIMES,
-  has_pm_session: false,
-}
+import type { AttendanceRecord } from '../lib/types'
 
 interface SavedReport {
   id: number
@@ -62,13 +26,11 @@ interface SavedReport {
 /** Port of `templates/officer_dashboard.html`. */
 export default function OfficerPage() {
   const { profile, roles } = useAuth()
-  const [events, setEvents] = useState<AttendanceEvent[] | null>(null)
+  const [events, setEvents] = useState<ManagementEvent[] | null>(null)
   const [todayAttendance, setTodayAttendance] = useState(0)
   const [savedReports, setSavedReports] = useState<SavedReport[]>([])
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
-  const [form, setForm] = useState<EventForm>({ ...BLANK_FORM })
-  const [saving, setSaving] = useState(false)
   const [reportEvent, setReportEvent] = useState('')
   const [exporting, setExporting] = useState(false)
 
@@ -113,17 +75,22 @@ async function downloadReport(report: SavedReport) {
     setFlash({ kind: 'ok', text: `${data.filename} downloaded.` })
   }
 
+  const request = useRef(0)
+  const orgId = profile?.org_id
   async function load() {
+    if (!orgId) { return }
+    const current = ++request.current
     const [eventsRes, todayRes, reportsRes] = await Promise.all([
-      supabase.from('events').select('*').order('event_date', { ascending: false }).limit(100),
+      loadManagementEvents(orgId),
       supabase
         .from('attendance')
         .select('id', { count: 'exact', head: true })
         .eq('attendance_date', manilaDate()),
       supabase.from('report_exports').select('*').order('created_at', { ascending: false }).limit(10),
     ])
+    if (current !== request.current) { return }
     if (eventsRes.error) {setFlash({ kind: 'err', text: eventsRes.error.message })}
-    else {setEvents((eventsRes.data ?? []) as AttendanceEvent[])}
+    else {setEvents(eventsRes.data)}
     setTodayAttendance(todayRes.count ?? 0)
     setSavedReports((reportsRes.data ?? []) as SavedReport[])
   }
@@ -132,7 +99,8 @@ async function downloadReport(report: SavedReport) {
     if (!redirect) {
       void load()
     }
-  }, [redirect])
+    return () => { request.current++ }
+  }, [redirect, orgId])
 
   async function flashMsg(kind: 'ok' | 'err', text: string) {
     setFlash({ kind, text })
@@ -142,60 +110,6 @@ async function downloadReport(report: SavedReport) {
     setFlash((current) => (current?.text === text ? null : current))
   }
 
-  function setField<K extends keyof EventForm>(key: K, value: EventForm[K]) {
-    setForm((current) => ({ ...current, [key]: value }))
-  }
-
-  function openEventForm() {
-    if (!form.event_date) {setField('event_date', manilaDate())}
-    setModalOpen(true)
-  }
-
-  async function createEvent(event: React.FormEvent) {
-    event.preventDefault()
-    if (!form.event_name.trim()) {
-      await flashMsg('err', 'Event name is required.')
-      return
-    }
-    setSaving(true)
-    const { error } = await supabase.rpc('create_event', {
-      p_event_name: form.event_name.trim(),
-      p_description: form.description.trim(),
-      p_event_date: form.event_date,
-      p_venue: form.venue.trim(),
-      p_has_am: form.has_am_session,
-      p_am_timein_start: form.am_timein_start || '08:00',
-      p_am_timein_cutoff: form.am_timein_cutoff || '09:00',
-      p_am_timeout_start: form.am_timeout_start || '11:30',
-      p_am_timeout_cutoff: form.am_timeout_cutoff || '12:30',
-      p_has_pm: form.has_pm_session,
-      p_pm_timein_start: form.pm_timein_start || '13:00',
-      p_pm_timein_cutoff: form.pm_timein_cutoff || '14:00',
-      p_pm_timeout_start: form.pm_timeout_start || '16:30',
-      p_pm_timeout_cutoff: form.pm_timeout_cutoff || '17:30',
-    })
-    setSaving(false)
-    if (error) {
-      await flashMsg('err', error.message)
-      return
-    }
-    invalidateStudentEvents()
-    setForm({ ...BLANK_FORM })
-    setModalOpen(false)
-    await flashMsg('ok', 'Event created.')
-    await load()
-  }
-
-  async function updateStatus(eventId: string, status: 'completed' | 'cancelled') {
-    if (!window.confirm(`Mark ${eventId} as ${status}?`)) {return}
-    const error = await saveEventStatus(eventId, status)
-    if (error) {await flashMsg('err', error)}
-    else {
-      await flashMsg('ok', `Server confirmed: ${eventId} is ${status}.`)
-      await load()
-    }
-  }
-
   async function fetchRows(eventId?: string) {
     let query = supabase
       .from('attendance')
@@ -203,11 +117,9 @@ async function downloadReport(report: SavedReport) {
       .order('student_name', { ascending: true })
       .limit(5000)
     if (eventId) {query = query.eq('event_id', eventId)}
-    const [{ data, error }, eventsRes] = await Promise.all([query, supabase.from('events').select('event_id,event_name')])
+    const { data, error } = await query
     if (error) {throw new Error(error.message)}
-    const names = new Map(
-      ((eventsRes.data ?? []) as { event_id: string; event_name: string }[]).map((row) => [row.event_id, row.event_name])
-    )
+    const names = new Map(events?.map(row => [row.event_id, row.event_name]))
     return ((data ?? []) as AttendanceRecord[]).map((row) => ({
       ...row,
       event_name: names.get(row.event_id) ?? row.event_id,
@@ -277,7 +189,8 @@ async function downloadReport(report: SavedReport) {
     }
   }
 
-  const sortedEvents = useMemo(() => events ?? [], [events])
+  const today = manilaDate()
+  const upcoming = (events ?? []).filter(event => isUpcomingEvent(event, today)).reverse()
 
   if (redirect) {
     return <Navigate to={redirect} replace />
@@ -296,7 +209,7 @@ async function downloadReport(report: SavedReport) {
         </div>
         <div className="header-actions">
           {canCreate && (
-            <button type="button" className="btn btn-primary btn-create-event" onClick={openEventForm}>
+            <button type="button" className="btn btn-primary btn-create-event" onClick={() => setModalOpen(true)}>
               Create event
             </button>
           )}
@@ -322,7 +235,7 @@ async function downloadReport(report: SavedReport) {
         <div className="stat-card">
           <div className="stat-icon"><CalendarDays /></div>
           <div className="stat-info">
-            <span className="stat-value">{sortedEvents.length}</span>
+            <span className="stat-value">{upcoming.length}</span>
             <span className="stat-label">Upcoming Events</span>
           </div>
         </div>
@@ -344,7 +257,7 @@ async function downloadReport(report: SavedReport) {
           <div className="stat-icon">{fullAccess ? <ChartNoAxesCombined /> : <Lock />}</div>
           <div className="stat-info">
             <span className="stat-value" style={{ fontSize: fullAccess ? undefined : 16 }}>
-              {fullAccess ? sortedEvents.filter((event) => event.status === 'active').length : 'Limited'}
+              {fullAccess ? upcoming.filter((event) => event.status === 'active').length : 'Limited'}
             </span>
             <span className="stat-label">{fullAccess ? 'Active Events' : 'Access Level'}</span>
           </div>
@@ -391,13 +304,13 @@ async function downloadReport(report: SavedReport) {
       <section className="events-section" aria-label="Upcoming events">
         <div className="section-header">
           <h2>Upcoming events</h2>
-          {sortedEvents.length > 0 && <span className="badge badge-muted">{sortedEvents.length} total</span>}
+          {upcoming.length > 0 && <span className="badge badge-muted">{upcoming.length} total</span>}
         </div>
         {!events ? (
           <span role="status">Loading attendance…</span>
-        ) : sortedEvents.length ? (
+        ) : upcoming.length ? (
           <div className="events-list">
-            {sortedEvents.map((event) => (
+            {upcoming.map((event) => (
               <div className="event-card" key={event.id}>
                 <div className="event-info">
                   <h3 title={event.event_name}>{event.event_name}</h3>
@@ -417,16 +330,11 @@ async function downloadReport(report: SavedReport) {
                 </div>
                 <div className="event-actions">
                   <Link to={`/events/${event.event_id}`} className="btn btn-sm btn-ghost">View</Link>
-                  {fullAccess && (
-                    <>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => { void updateStatus(event.event_id, 'completed') }}>
-                        <Check size={15} aria-hidden="true" /> Complete
-                      </button>
-                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => { void updateStatus(event.event_id, 'cancelled') }}>
-                        <X size={15} aria-hidden="true" /> Cancel
-                      </button>
-                      <Link to={`/events/${event.event_id}`} className="btn btn-sm btn-primary">Manage</Link>
-                    </>
+                  {canCreate && orgId && (
+                    <EventActions event={event} orgId={orgId} onRefresh={conflict => {
+                      if (conflict) { setFlash({ kind: 'err', text: conflict }) }
+                      void load()
+                    }} />
                   )}
                 </div>
               </div>
@@ -437,10 +345,10 @@ async function downloadReport(report: SavedReport) {
             <p>
               <strong>No upcoming events</strong>
               <br />
-              Create your first event to start taking attendance.
+              View past events in the Events calendar.
             </p>
             {canCreate ? (
-              <button type="button" className="btn btn-sm btn-primary" onClick={openEventForm}>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setModalOpen(true)}>
                 <Plus size={16} aria-hidden="true" /> Create Event
               </button>
             ) : (
@@ -473,7 +381,7 @@ async function downloadReport(report: SavedReport) {
             style={{ flex: '1 1 220px', minWidth: 0 }}
           >
             <option value="">All events</option>
-            {sortedEvents.map((event) => (
+            {events?.map((event) => (
               <option key={event.event_id} value={event.event_id}>
                 {event.event_name} — {event.event_date}
               </option>
@@ -538,137 +446,12 @@ async function downloadReport(report: SavedReport) {
         </div>
       </section>
 
-      {modalOpen && (
-        <Modal titleId="createEventTitle" dismiss={() => setModalOpen(false)}>
-          <div className="modal-content modal-large">
-            <div className="modal-head">
-              <h2 id="createEventTitle">Create event</h2>
-              <button type="button" className="close" aria-label="Close" onClick={() => setModalOpen(false)}>
-                <X aria-hidden="true" />
-              </button>
-            </div>
-            <div className="modal-body">
-              <form onSubmit={(e) => { void createEvent(e) }}>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="eventName">Event Name *</label>
-                    <input
-                      type="text"
-                      id="eventName"
-                      placeholder="e.g., General Assembly"
-                      value={form.event_name}
-                      onChange={(event) => setField('event_name', event.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="eventDate">Event Date (PHT) *</label>
-                    <input
-                      type="date"
-                      id="eventDate"
-                      value={form.event_date}
-                      onChange={(event) => setField('event_date', event.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="eventVenue">Venue</label>
-                  <input
-                    type="text"
-                    id="eventVenue"
-                    placeholder="e.g., Room 301"
-                    value={form.venue}
-                    onChange={(event) => setField('venue', event.target.value)}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="eventDescription">Description</label>
-                  <textarea
-                    id="eventDescription"
-                    rows={2}
-                    value={form.description}
-                    onChange={(event) => setField('description', event.target.value)}
-                  />
-                </div>
-                <div className="form-row">
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={form.has_am_session}
-                      onChange={(event) => setField('has_am_session', event.target.checked)}
-                    />{' '}
-                    AM session
-                  </label>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={form.has_pm_session}
-                      onChange={(event) => setField('has_pm_session', event.target.checked)}
-                    />{' '}
-                    PM session
-                  </label>
-                </div>
-                {(form.has_am_session || form.has_pm_session) && (
-                  <div className="form-row">
-                    {form.has_am_session && (
-                      <div>
-                        <h4>AM</h4>
-                        {(
-                          [
-                            ['am_timein_start', 'Time-in starts'],
-                            ['am_timein_cutoff', 'Time-in cutoff'],
-                            ['am_timeout_start', 'Time-out starts'],
-                            ['am_timeout_cutoff', 'Time-out cutoff'],
-                          ] as const
-                        ).map(([key, label]) => (
-                          <div className="form-group" key={key}>
-                            <label htmlFor={`event-${key}`}>{label}</label>
-                            <input
-                              id={`event-${key}`}
-                              type="time"
-                              value={form[key]}
-                              onChange={(event) => setField(key, event.target.value)}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {form.has_pm_session && (
-                      <div>
-                        <h4>PM</h4>
-                        {(
-                          [
-                            ['pm_timein_start', 'Time-in starts'],
-                            ['pm_timein_cutoff', 'Time-in cutoff'],
-                            ['pm_timeout_start', 'Time-out starts'],
-                            ['pm_timeout_cutoff', 'Time-out cutoff'],
-                          ] as const
-                        ).map(([key, label]) => (
-                          <div className="form-group" key={key}>
-                            <label htmlFor={`event-${key}`}>{label}</label>
-                            <input
-                              id={`event-${key}`}
-                              type="time"
-                              value={form[key]}
-                              onChange={(event) => setField(key, event.target.value)}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div className="modal-actions">
-                  <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary" disabled={saving}>
-                    {saving ? 'Creating…' : 'Create Event'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </Modal>
+      {canCreate && profile && (
+        <CreateEventDialog owner={profile} open={modalOpen} onDismiss={() => setModalOpen(false)}
+          onCreated={() => {
+            void flashMsg('ok', 'Event created.')
+            void load()
+          }} />
       )}
     </div>
   )

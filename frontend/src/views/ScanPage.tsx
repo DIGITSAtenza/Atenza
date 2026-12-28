@@ -17,7 +17,6 @@ import { useScanCooldown } from '../lib/useScanCooldown'
 import { restoreSelection, saveSelection } from '../features/attendance/selection'
 import type { ScannerIdentity } from '../lib/scannerIdentity'
 import type { DeliveryResult } from '../features/attendance/delivery'
-import { listPendingScans } from '../lib/offline'
 
 
 export default function ScanPage() {
@@ -27,8 +26,8 @@ export default function ScanPage() {
 
 function Scanner({ owner }: { owner: ScannerIdentity }) {
   const { profile, profileUnavailable, refreshProfile } = useAuth()
-  const { auth_user_id: uid, id: currentUserId, org_id: currentOrgId } = owner
-  const { online, canSend, getQueue, queueRevision, toggle, offlineMode, onResult, revision, message: syncMessage } = useScanSync()
+  const { id: currentUserId, org_id: currentOrgId } = owner
+  const { online, canSend, getQueue, queueSnapshot, refreshQueue, toggle, offlineMode, onResult, revision, message: syncMessage } = useScanSync()
   const [events, setEvents] = useState<AttendanceEvent[]>([])
   const [selection, setSelection] = useState(() => restoreSelection(owner))
   const { event: selectedEvent, date: savedDate, session: sessionType } = selection
@@ -49,9 +48,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   const stations = events.find(e => e.event_id === selectedEvent)?.station_names
   const busy = saving || cooldown.seconds > 0 || !!candidate
   const [recent, setRecent] = useState<Pick<AttendanceRecord, 'id' | 'student_id' | 'student_name' | 'section' | 'session_type' | 'scan_time' | 'status'>[]>([])
-  const [pendingCount, setPendingCount] = useState<number | null>(null)
-  const [readError, setReadError] = useState('')
-  const [needsReviewCount, setNeedsReviewCount] = useState(0)
+  const { replayable: pendingCount, attention: needsReviewCount, error: readError } = queueSnapshot
   const [enqueueError, setEnqueueError] = useState<string | null>(null)
 
   const processingRef = useRef(false)
@@ -75,26 +72,6 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   const officerLabel = profile?.student_id ?? `Officer #${currentUserId}`
   const [modeError, setModeError] = useState('')
   const [selectionError, setSelectionError] = useState('')
-
-  async function refreshPending() {
-    try {
-      const pending = await listPendingScans(currentUserId, currentOrgId, uid)
-      setPendingCount(pending.filter(s => s.status === 'queued' || s.status === 'retryable').length)
-      setNeedsReviewCount(pending.filter(s => s.status === 'rejected' || s.status === 'needs_review').length)
-      setReadError('')
-    } catch (error) {
-      setPendingCount(null)
-      setNeedsReviewCount(0)
-      setReadError(`Queue unavailable: ${String(error)}`)
-    }
-  }
-
-  useEffect(() => {
-    const onFocus = () => { void refreshPending() }
-    void refreshPending()
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [queueRevision])
 
   function showOutcome(id: string, outcome: DeliveryResult) {
     setFeedback(last => {
@@ -297,9 +274,10 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
       <div className="scan-mode task-paper">
         <span id="scan-mode-help" role="status">
           <strong>{offlineMode ? 'Auto-sync paused' : !canSend ? 'Saving locally' : 'Auto-sync on'}</strong>
-          {' · '}{pendingCount === null ? readError || 'Reading queue…' : `${pendingCount} pending`}
-          {needsReviewCount > 0 && <strong> · {needsReviewCount} need attention</strong>}
+          {' · '}{pendingCount === null ? readError ? 'Queue unavailable' : 'Reading queue…' : `${pendingCount} pending`}
+          {needsReviewCount !== null && needsReviewCount > 0 && <strong> · {needsReviewCount} need attention</strong>}
         </span>
+        {readError && <div role="alert">{readError} <button type="button" className="btn btn-sm btn-ghost" onClick={() => void refreshQueue()}>Retry queue read</button></div>}
         <button type="button" role="switch" aria-checked={offlineMode} aria-label="Offline Mode"
           aria-describedby="scan-mode-help" className="btn btn-ghost" disabled={busy}
           onClick={() => {
