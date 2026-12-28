@@ -22,7 +22,6 @@ import ThemeToggle from './ThemeToggle'
 import { CampusSearch } from '../features/campus-feed/CampusSearch'
 import { CampusFeedContext } from '../features/campus-feed/context'
 import Modal from './Modal'
-import { listPendingScans } from '../lib/offline'
 import { FINANCE_ENABLED } from '../lib/features'
 import { useScanSync } from '../context/ScanSync'
 import { useUnreadCount } from '../features/notifications/NotificationProvider'
@@ -69,7 +68,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
-  const { replay, syncing, canSend } = useScanSync()
+  const { replay, syncing, canSend, queueSnapshot, refreshQueue } = useScanSync()
   const [logoutCount, setLogoutCount] = useState<number | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
   const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
@@ -258,10 +257,10 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   async function logout(preserve = false) {
     if (scanner && !preserve) {
-      try {
-        const remaining = await listPendingScans(scanner.id, scanner.org_id, scanner.auth_user_id)
-        if (remaining.length) { setLogoutCount(remaining.length); return }
-      } catch { setLogoutCount(-1); return }
+      const remaining = await refreshQueue()
+      if (remaining === undefined) { return }
+      if (remaining === null) { setLogoutCount(-1); return }
+      if (remaining.length) { setLogoutCount(remaining.length); return }
     }
     setLogoutCount(null)
     const error = await signOut()
@@ -346,7 +345,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="campus-rule" />
           <h2>Scanning</h2>
           <NavLink to="/scan" className="campus-navlink"><ScanLine />Scan attendance</NavLink>
-          <NavLink to="/offline" className="campus-navlink"><ClipboardCheck />Sync &amp; reviews</NavLink>
+          <NavLink to="/offline" className="campus-navlink">
+            <ClipboardCheck />Sync &amp; reviews
+            {queueSnapshot.error ? ' · Check queue' : !!queueSnapshot.rows?.length && ` (${queueSnapshot.rows.length})`}
+          </NavLink>
         </>
       )}
       {(isOfficer || canAccessAdmin || superAdmin) && (
