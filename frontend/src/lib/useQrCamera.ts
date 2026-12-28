@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Html5Qrcode } from 'html5-qrcode'
-import { createCameraFilter, type QrPayload } from './qr'
+import { createCameraFilter } from './qr'
+import type { QrPayload } from './qr'
 
 interface CameraHandlers {
   blocked(): boolean
@@ -40,8 +41,10 @@ export function useQrCamera(handlers: CameraHandlers) {
       active = false
       // Permission may still be pending when the officer leaves the page.
       void started.then(async () => {
-        if (camera.isScanning) await camera.stop()
-      }).catch(() => console.warn('Camera did not stop cleanly.'))
+        if (camera.isScanning) {
+          await camera.stop()
+        }
+      }).catch(() => undefined)
     }
   }, [scannerRunning])
 

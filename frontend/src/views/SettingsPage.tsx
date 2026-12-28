@@ -1,10 +1,54 @@
 import { useEffect, useState } from 'react'
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Eye, EyeOff, Monitor, Moon, Sun } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fullName } from '../lib/types'
 
 type PwdField = 'current' | 'next' | 'confirm'
+
+function PasswordInput({
+  id,
+  value,
+  onChange,
+  autoComplete,
+  minLength,
+  shown,
+  onToggle,
+  showLabel,
+  hideLabel,
+}: {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  autoComplete: string
+  minLength?: number
+  shown: boolean
+  onToggle: () => void
+  showLabel: string
+  hideLabel: string
+}) {
+  return (
+    <div className="password-field">
+      <input
+        type={shown ? 'text' : 'password'}
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        minLength={minLength}
+        autoComplete={autoComplete}
+        required
+      />
+      <button
+        type="button"
+        className="password-field__toggle"
+        onClick={onToggle}
+        aria-label={shown ? hideLabel : showLabel}
+      >
+        {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      </button>
+    </div>
+  )
+}
 
 function themePreference() {
   try { return localStorage.getItem('atenza-theme') ?? 'system' } catch { return 'system' }
@@ -31,7 +75,7 @@ function Appearance() {
     <h2>Appearance</h2>
     <div className="theme-options" role="group" aria-label="Appearance">
       {[{ value: 'system', Icon: Monitor }, { value: 'light', Icon: Sun }, { value: 'dark', Icon: Moon }].map(({ value, Icon }) =>
-        <button key={value} type="button" onClick={() => choose(value)} aria-pressed={choice === value}><Icon />{value}</button>)}
+        <button key={value} type="button" onClick={() => choose(value)} aria-pressed={choice === value}><Icon aria-hidden="true" />{value}</button>)}
     </div>
   </section>
 }
@@ -182,7 +226,11 @@ export default function SettingsPage() {
     <div className="campus-task campus-settings">
       <h1>Settings</h1>
       <div role="group" className="task-tabs" aria-label="Settings sections">
-        {['Profile', 'Photo', 'Security', 'Appearance'].map(s => <button key={s} aria-pressed={s === section} onClick={() => setSection(s)}>{s}</button>)}
+        {['Profile', 'Photo', 'Security', 'Appearance'].map(s => (
+          <button key={s} type="button" aria-pressed={s === section} onClick={() => setSection(s)}>
+            {s}
+          </button>
+        ))}
       </div>
       {section === 'Appearance' && <Appearance />}
       <div className="settings-grid">
@@ -190,78 +238,51 @@ export default function SettingsPage() {
           <h2>Change password</h2>
           {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
           {message && <div className="flash-message flash-success" role="status">{message}</div>}
-          <form className="settings-form" onSubmit={changePassword}>
+          <form className="settings-form" onSubmit={(e) => { void changePassword(e) }}>
             {!recovery && (
               <div className="form-group">
                 <label htmlFor="current_password">Current Password</label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type={show.current ? 'text' : 'password'}
-                    id="current_password"
-                    value={current}
-                    onChange={(e) => setCurrent(e.target.value)}
-                    autoComplete="current-password"
-                    style={{ paddingRight: 42 }}
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => toggle('current')}
-                    aria-label={show.current ? 'Hide password' : 'Show password'}
-                    style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
-                  >
-                    {show.current ? '🙈' : '👁️'}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="current_password"
+                  value={current}
+                  onChange={setCurrent}
+                  autoComplete="current-password"
+                  shown={show.current}
+                  onToggle={() => toggle('current')}
+                  showLabel="Show current password"
+                  hideLabel="Hide current password"
+                />
               </div>
             )}
 
             <div className="form-group">
               <label htmlFor="new_password">New Password</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={show.next ? 'text' : 'password'}
-                  id="new_password"
-                  value={next}
-                  onChange={(e) => setNext(e.target.value)}
-                  minLength={6}
-                  autoComplete="new-password"
-                  style={{ paddingRight: 42 }}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => toggle('next')}
-                  aria-label={show.next ? 'Hide password' : 'Show password'}
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
-                >
-                  {show.next ? '🙈' : '👁️'}
-                </button>
-              </div>
+              <PasswordInput
+                id="new_password"
+                value={next}
+                onChange={setNext}
+                minLength={6}
+                autoComplete="new-password"
+                shown={show.next}
+                onToggle={() => toggle('next')}
+                showLabel="Show new password"
+                hideLabel="Hide new password"
+              />
               <small>Minimum 6 characters</small>
             </div>
 
             <div className="form-group">
               <label htmlFor="confirm_password">Confirm New Password</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={show.confirm ? 'text' : 'password'}
-                  id="confirm_password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  autoComplete="new-password"
-                  style={{ paddingRight: 42 }}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => toggle('confirm')}
-                  aria-label={show.confirm ? 'Hide password' : 'Show password'}
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
-                >
-                  {show.confirm ? '🙈' : '👁️'}
-                </button>
-              </div>
+              <PasswordInput
+                id="confirm_password"
+                value={confirm}
+                onChange={setConfirm}
+                autoComplete="new-password"
+                shown={show.confirm}
+                onToggle={() => toggle('confirm')}
+                showLabel="Show password confirmation"
+                hideLabel="Hide password confirmation"
+              />
             </div>
 
             <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -277,7 +298,7 @@ export default function SettingsPage() {
           </p>
           {profileError && <div className="flash-message flash-danger" role="alert">{profileError}</div>}
           {profileMsg && <div className="flash-message flash-success" role="status">{profileMsg}</div>}
-          <form className="settings-form" onSubmit={saveProfile}>
+          <form className="settings-form" onSubmit={(e) => { void saveProfile(e) }}>
             <div className="form-group">
               <label htmlFor="email">Email Address</label>
               <input
@@ -344,10 +365,10 @@ export default function SettingsPage() {
               {profile?.student_id}
             </div>
           </div>
-          <form className="settings-form" onSubmit={savePhoto}>
+          <form className="settings-form" onSubmit={(e) => { void savePhoto(e) }}>
             <div className="form-group">
               <label htmlFor="photo">Choose Photo</label>
-              <input type="file" id="photo" accept="image/*" disabled={savingPhoto} onChange={(e) => void pickPhoto(e)} />
+              <input type="file" id="photo" accept="image/*" disabled={savingPhoto} onChange={(e) => { void pickPhoto(e) }} />
             </div>
             <button type="submit" className="btn btn-primary" disabled={savingPhoto}>
               {savingPhoto ? 'Uploading…' : 'Upload Photo'}

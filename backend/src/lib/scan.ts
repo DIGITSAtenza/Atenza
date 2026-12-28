@@ -24,6 +24,10 @@ export class ScanValidationError extends Error {
 
 const STUDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
+function isSessionType(value: string): value is SessionType {
+  return SESSION_TYPES.some((session) => session === value)
+}
+
 /**
  * Validate the legacy scan payload. QR data is the JSON string produced by
  * `lib/qr.ts` / the legacy UI: `{studentId, eventId, ...}`.
@@ -31,29 +35,37 @@ const STUDENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 export function parseScanRequest(input: ScanRequest): ParsedScan {
   const qrData = typeof input.qr_data === 'string' ? input.qr_data : ''
   const eventId = typeof input.event_id === 'string' ? input.event_id.trim() : ''
-  if (!qrData || !eventId) throw new ScanValidationError('QR data and Event ID required')
+  if (!qrData || !eventId) {
+    throw new ScanValidationError('QR data and Event ID required')
+  }
 
-  let payload: Record<string, unknown>
+  let payload: unknown
   try {
-    payload = JSON.parse(qrData) as Record<string, unknown>
+    payload = JSON.parse(qrData)
   } catch {
     throw new ScanValidationError('Invalid QR code format')
   }
-  if (!payload || typeof payload !== 'object') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new ScanValidationError('Invalid QR code format')
   }
 
-  const studentId = typeof payload.studentId === 'string' ? payload.studentId.trim() : ''
-  if (!studentId) throw new ScanValidationError('Invalid student ID in QR code')
+  const rawStudentId = 'studentId' in payload ? payload.studentId : undefined
+  const studentId = typeof rawStudentId === 'string' ? rawStudentId.trim() : ''
+  if (!studentId) {
+    throw new ScanValidationError('Invalid student ID in QR code')
+  }
   if (!STUDENT_ID_PATTERN.test(studentId)) {
     throw new ScanValidationError('Invalid student ID in QR code')
   }
 
-  const qrEventId = typeof payload.eventId === 'string' ? payload.eventId : ''
-  if (qrEventId !== eventId) throw new ScanValidationError('QR code is for a different event')
+  const rawEventId = 'eventId' in payload ? payload.eventId : undefined
+  const qrEventId = typeof rawEventId === 'string' ? rawEventId : ''
+  if (qrEventId !== eventId) {
+    throw new ScanValidationError('QR code is for a different event')
+  }
 
   const sessionType = typeof input.session_type === 'string' ? input.session_type : 'am_in'
-  if (!SESSION_TYPES.includes(sessionType as SessionType)) {
+  if (!isSessionType(sessionType)) {
     throw new ScanValidationError(`Invalid session type ${sessionType}`)
   }
 
@@ -65,7 +77,7 @@ export function parseScanRequest(input: ScanRequest): ParsedScan {
     scanTime = input.scan_time
   }
 
-  return { studentId, eventId, sessionType: sessionType as SessionType, scanTime }
+  return { studentId, eventId, sessionType, scanTime }
 }
 
 export interface ScanRpcResult {

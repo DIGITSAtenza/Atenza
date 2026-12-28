@@ -6,6 +6,10 @@ Use the **staging** Supabase project `dvnsnsfcltfoysfslxnu` and synthetic record
 2. `030_attendance_cases.sql` adds private case histories and evidence, the review RPC, and a hold on new sanctions during review. For events completed before migration, deadlines use the event date. Administrators can reopen the window with a reason.
 3. `031_review_clearance.sql` requires 028. It blocks journal paper releases for the affected student and semester while a case or reconciliation is pending. The ledger's financial eligibility indicator describes finances only.
 4. `032_attendance_stations.sql` adds station names, reports, locks and device incident notifications. Refresh operator devices after migration or a change of event mode.
+5. `033_attendance_release_guards.sql` requires all four previous steps. It preserves approved overall marks during recalculation, includes attendance holds in the finance snapshot and enforces station locks inside `record_scan`. Deploy the matching Worker and frontend after applying this migration. Refresh any open finance desk before release.
+6. `034_non_digits_clearance.sql` requires 028. It allows regular semesters in non-DIGITS organizations to finalize clearance without requiring a DIGITS membership fee campaign.
+
+Run `frontend/supabase/checks/attendance_release_inventory.sql` in the SQL editor before and after the migration. Confirm the project ID in the dashboard first. It checks database definitions without reading student records. A missing check needs investigation; it does not authorize rebuilding an existing database. After 034 all checks should be true.
 
 ## What to try
 
@@ -25,7 +29,7 @@ flowchart LR
 
 - Student: open an event, enlarge My ID, and download the image. Only the event and date appear beside the code. A legacy QR still encodes identifying details. Check two simultaneous events and an expired link.
 - Officer: select the event and AM/PM session. Try a manual entry with a reason. In verification mode, let the prompt expire and check that nothing is recorded. Confirm the next entry. Verify the full three-second cooldown. Disconnect, record a scan and try signing out. Keep the same browser and account to replay it.
-- Event manager: configure named stations from event details. Use a second synthetic officer account to test lock/unlock, including reconnect. Reports refresh every 15 seconds. The pending count is device-wide for that officer and organization. Remote locks are client station controls, not account revocation.
+- Event manager: configure named stations from event details. Use a second synthetic officer account to test lock/unlock, including reconnect. Reports refresh every 15 seconds. The pending count is device-wide for that officer and organization. A lock pauses new submissions by that operator for this organization and event across devices. Offline captures stay queued. Unlock every locked station for that operator and event, then retry sync. Previously accepted receipts remain valid.
 - Student: open a completed event within seven calendar days and submit a correction with up to three private JPG, PNG or PDF files, 5 MB each. Test upload limits on the actual staging gateway. Review due dates count weekdays. Verify other students cannot see the evidence.
 - Secretary: add a private recommendation. President, VP or organization administrator: decide with a reason. An appeal must be made within three calendar days and decided by a different reviewer. Check a mismatch report from the scanner's history. Approval changes the overall classification; the original scan times remain intact.
 - Finance: verify that an affected release is held, unrelated payments still work and only finance roles can log a reconciliation outcome. Use the existing approved ledger workflow for any money movement. Closing a review case does not itself refund, waive or credit money.

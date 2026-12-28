@@ -33,12 +33,13 @@ export function StationMonitor({ org, event, names, manage }: Scope & { names: s
   }
   return <details className="home-paper">
     <summary>Attendance stations · {stations.length}</summary>
+    {manage && <p>Locking pauses this operator’s scans for this event on all devices. Saved scans can sync after unlock.</p>}
     {stale && <p role="alert">Refresh failed. Showing last known station reports.</p>}
     {stations.map(s => <article key={s.id} className="home-event">
       <h3>{s.label} · {s.operator}</h3>
       <p>{s.locked ? 'Locked · ' : ''}{s.state} · {SESSION_LABELS[s.session]} · {s.pending ?? '—'} pending on device</p>
       <small>Last report: {manilaTimestamp(s.seen)}</small>
-      {manage && s.state !== 'Closed' && <button className="btn" onClick={() => {
+      {manage && s.state !== 'Closed' && <button type="button" className="btn" onClick={() => {
         const note = window.prompt('Reason for changing this station’s lock (at least 3 characters)')?.trim()
         if (note) { void change(s.locked ? 'unlock' : 'lock', { id: s.id, note }) }
       }}>{s.locked ? 'Unlock' : 'Lock station'}</button>}
@@ -49,9 +50,9 @@ export function StationMonitor({ org, event, names, manage }: Scope & { names: s
       void change('configure',{ names: text.split('\n').map(n => n.trim()).filter(Boolean) })
     }}>
       <label>Station names, one per line<textarea name="names" defaultValue={names.join('\n')} required /></label>
-      <button className="btn">Save stations</button>
+      <button type="submit" className="btn">Save stations</button>
     </form>}
-    <button className="btn" onClick={() => {
+    <button type="button" className="btn" onClick={() => {
       const note = window.prompt('Describe the lost or damaged device, circumstances and estimated missing scans.')?.trim()
       if (note) { void change('incident',{ note }) }
     }}>Report device incident</button>
@@ -84,10 +85,11 @@ export function ScannerStation({ org, event, operator, names, session, pending, 
       onLock(data.locked)
       setMessage(data.locked ? 'Station locked by administrator.' : '')
     }
+    const onOnline = () => { void pulse() }
     void pulse()
-    const timer = window.setInterval(() => void pulse(),15000)
-    window.addEventListener('online',pulse)
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('online',pulse) }
+    const timer = window.setInterval(onOnline, 15000)
+    window.addEventListener('online', onOnline)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('online', onOnline) }
   }, [org,event,id,label,session,onLock,key])
   async function close(next?: string) {
     const { error } = await control({ org, event }, 'close', { id, pending })
@@ -102,8 +104,8 @@ export function ScannerStation({ org, event, operator, names, session, pending, 
     {id ? <><label>Station<select value={label} disabled={disabled} onChange={e => void close(e.target.value)}>
       {names.map(n => <option key={n}>{n}</option>)}
     </select></label>
-    <button className="btn" disabled={disabled} onClick={() => void close()}>Close station</button></> :
-      <button className="btn" onClick={() => setId(crypto.randomUUID())}>Open station</button>}
+    <button type="button" className="btn" disabled={disabled} onClick={() => { void close() }}>Close station</button></> :
+      <button type="button" className="btn" onClick={() => setId(crypto.randomUUID())}>Open station</button>}
     <span role="status">{message}</span>
   </div>
 }

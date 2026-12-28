@@ -14,25 +14,37 @@ function baseUrl(env: Env): string {
   return env.SUPABASE_URL.replace(/\/+$/, '')
 }
 
+interface SupabaseErrorBody {
+  message?: unknown
+  msg?: unknown
+  error_description?: unknown
+  error?: unknown
+  hint?: unknown
+}
+
 async function readError(response: Response): Promise<string> {
   try {
-    const data = (await response.json()) as Record<string, unknown>
+    const data = await response.json<SupabaseErrorBody>()
     const message =
       data.message ?? data.msg ?? data.error_description ?? data.error ?? data.hint
-    if (message) return String(message)
+    if (typeof message === 'string' && message) {
+      return message
+    }
+    if (typeof message === 'number' || typeof message === 'boolean') {
+      return String(message)
+    }
   } catch {
     // Fall through to the status text.
   }
   return response.statusText || `HTTP ${response.status}`
 }
 
-/** Call a PostgREST RPC with the caller's JWT so RLS and SECURITY DEFINER checks apply. */
-export async function rpc<T>(
+async function postRpc(
   env: Env,
   token: string,
   fn: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
+  args: object = {},
+): Promise<Response> {
   const response = await fetch(`${baseUrl(env)}/rest/v1/rpc/${encodeURIComponent(fn)}`, {
     method: 'POST',
     headers: {
@@ -44,9 +56,31 @@ export async function rpc<T>(
     body: JSON.stringify(args),
   })
 
-  if (!response.ok) throw new SupabaseError(await readError(response), response.status)
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  if (!response.ok) {
+    throw new SupabaseError(await readError(response), response.status)
+  }
+  return response
+}
+
+/** Call a PostgREST RPC with the caller's JWT so RLS and SECURITY DEFINER checks apply. */
+export async function rpc<T>(
+  env: Env,
+  token: string,
+  fn: string,
+  args: object = {},
+): Promise<T> {
+  const response = await postRpc(env, token, fn, args)
+  return response.json<T>()
+}
+
+/** Call a PostgREST RPC whose response body is ignored. */
+export async function rpcVoid(
+  env: Env,
+  token: string,
+  fn: string,
+  args: object = {},
+): Promise<void> {
+  await postRpc(env, token, fn, args)
 }
 
 /** Resolve the Supabase Auth user behind a bearer token (null when invalid/expired). */
@@ -57,18 +91,47 @@ export async function getAuthUser(env: Env, token: string): Promise<AuthUser | n
       Authorization: `Bearer ${token}`,
     },
   })
-  if (!response.ok) return null
+  if (!response.ok) {
+    return null
+  }
 
-  const data = (await response.json()) as { id?: string; email?: string }
-  if (!data.id) return null
+  const data = await response.json<{ id?: string; email?: string }>()
+  if (!data.id) {
+    return null
+  }
   return { id: data.id, email: data.email }
 }
 
 // Supabase's new secret keys are API keys, not bearer JWTs.
 function serviceHeaders(env: Env): Record<string, string> {
   const key = env.SUPABASE_SERVICE_ROLE_KEY
-  if (!key) throw new Error('Missing Worker Supabase secret')
+  if (!key) {
+    throw new Error('Missing Worker Supabase secret')
+  }
   return key.startsWith('sb_secret_') ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` }
+}
+
+async function fetchServiceRest(
+  env: Env,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers({
+    ...serviceHeaders(env),
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  })
+  if (init.headers) {
+    new Headers(init.headers).forEach((value, key) => {
+      headers.set(key, value)
+    })
+  }
+  const response = await fetch(`${baseUrl(env)}${path}`, { ...init, headers })
+
+  if (!response.ok) {
+    throw new SupabaseError(await readError(response), response.status)
+  }
+  return response
 }
 
 /** Service-role PostgREST request. Never expose the response of this helper directly. */
@@ -77,21 +140,17 @@ export async function serviceRest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${baseUrl(env)}${path}`, {
-    ...init,
-    headers: {
-      ...serviceHeaders(env),
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(init.headers as Record<string, string> | undefined),
-    },
-  })
+  const response = await fetchServiceRest(env, path, init)
+  return response.json<T>()
+}
 
-  if (!response.ok) throw new SupabaseError(await readError(response), response.status)
-  if (response.status === 204) return undefined as T
-
-  const text = await response.text()
-  return (text ? JSON.parse(text) : undefined) as T
+/** Service-role PostgREST request whose response body is ignored (e.g. `return=minimal`). */
+export async function serviceRestVoid(
+  env: Env,
+  path: string,
+  init: RequestInit = {},
+): Promise<void> {
+  await fetchServiceRest(env, path, init)
 }
 
 /** Delete a Supabase Auth identity with the service-role key. */
@@ -146,10 +205,14 @@ export async function createAuthUser(
     }),
   })
 
-  if (!response.ok) throw new SupabaseError(await readError(response), response.status)
+  if (!response.ok) {
+    throw new SupabaseError(await readError(response), response.status)
+  }
 
-  const data = (await response.json()) as { id?: string; user?: { id?: string } }
+  const data = await response.json<{ id?: string; user?: { id?: string } }>()
   const id = data.id ?? data.user?.id
-  if (!id) throw new SupabaseError('Auth user creation returned no id', 502)
+  if (!id) {
+    throw new SupabaseError('Auth user creation returned no id', 502)
+  }
   return id
 }

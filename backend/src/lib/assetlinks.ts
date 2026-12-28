@@ -20,7 +20,9 @@ export function buildAssetLinks(env: Partial<Env>): AssetLink[] {
     .map((value) => value.trim())
     .filter(Boolean)
 
-  if (fingerprints.length === 0) return []
+  if (fingerprints.length === 0) {
+    return []
+  }
 
   return [
     {

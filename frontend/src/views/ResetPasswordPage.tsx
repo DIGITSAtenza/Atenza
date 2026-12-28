@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 
-/** Port of `templates/reset_password.html` (Supabase recovery flow). */
+/** Password recovery flow via Supabase Auth. */
 export default function ResetPasswordPage() {
   const { recovery } = useAuth()
   const [email, setEmail] = useState('')
@@ -16,7 +17,9 @@ export default function ResetPasswordPage() {
   const [info, setInfo] = useState<string | null>(null)
 
   useEffect(() => {
-    if (recovery) setInfo('Your recovery link is verified. Choose a new password below.')
+    if (recovery) {
+      setInfo('Your recovery link is verified. Choose a new password below.')
+    }
   }, [recovery])
 
   async function sendLink(event: React.FormEvent) {
@@ -73,12 +76,12 @@ export default function ResetPasswordPage() {
           {info && <div className="flash-message flash-success" role="status">{info}</div>}
 
           {recovery ? (
-            <form className="auth-form" onSubmit={savePassword}>
+            <form className="auth-form" onSubmit={(e) => { void savePassword(e) }}>
               <div className="form-section">
                 <h3>New Password</h3>
                 <div className="form-group">
                   <label htmlFor="new_password">New Password *</label>
-                  <div style={{ position: 'relative' }}>
+                  <div className="password-field">
                     <input
                       type={show ? 'text' : 'password'}
                       id="new_password"
@@ -88,15 +91,14 @@ export default function ResetPasswordPage() {
                       minLength={6}
                       autoComplete="new-password"
                       required
-                      style={{ paddingRight: 42 }}
                     />
                     <button
                       type="button"
+                      className="password-field__toggle"
                       onClick={() => setShow((value) => !value)}
                       aria-label={show ? 'Hide password' : 'Show password'}
-                      style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
                     >
-                      {show ? '🙈' : '👁️'}
+                      {show ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                     </button>
                   </div>
                 </div>
@@ -119,7 +121,7 @@ export default function ResetPasswordPage() {
               </button>
             </form>
           ) : (
-            <form className="auth-form" onSubmit={sendLink}>
+            <form className="auth-form" onSubmit={(e) => { void sendLink(e) }}>
               <div className="form-section">
                 <h3>Verify Identity</h3>
                 <div className="form-group">
@@ -133,7 +135,7 @@ export default function ResetPasswordPage() {
                     autoComplete="email"
                     required
                   />
-                  <small>We'll email a secure link from Supabase Auth.</small>
+                  <small>We&apos;ll email a secure link from Supabase Auth.</small>
                 </div>
               </div>
               <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
@@ -147,9 +149,9 @@ export default function ResetPasswordPage() {
             <Link to="/register-email" className="btn btn-ghost" style={{ flex: 1 }}>Create Account</Link>
           </div>
 
-          <div style={{ marginTop: 18, background: 'var(--gold-soft)', border: '2px solid var(--gold-border)', padding: '12px 14px' }}>
-            <p className="small" style={{ margin: 0, color: '#6b5900', fontWeight: 700 }}>How it works</p>
-            <p className="small muted" style={{ margin: '4px 0 0' }}>
+          <div className="flash-message flash-warning" style={{ marginTop: 18, marginBottom: 0 }}>
+            <p className="small" style={{ margin: 0, fontWeight: 700 }}>How it works</p>
+            <p className="small" style={{ margin: '4px 0 0' }}>
               Supabase Auth emails the recovery link. Open it on this device, set a new password, then log in.
             </p>
           </div>

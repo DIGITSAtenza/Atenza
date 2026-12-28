@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { canAccessAdminPanel } from '../lib/types'
+import { canAccessAdminPanel, managementRedirect } from '../lib/types'
 
 export function LoadingPage() {
   return <div className="loading-page" role="status"><span className="spinner" aria-hidden="true" />Loading…</div>
@@ -52,5 +52,28 @@ export function OfficerGuard({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace />
   if (!scanner && profileUnavailable) return <ProfileUnavailable />
   if (!scanner || scanner.auth_user_id !== session.user.id) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+export function ManagementGuard({ children }: { children: ReactNode }) {
+  const { session, loading, profile, roles, profileUnavailable } = useAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return <LoadingPage />
+  }
+  if (!session) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+  if (profileUnavailable) {
+    return <ProfileUnavailable />
+  }
+  if (profile === null) {
+    return <Navigate to="/link-profile" replace />
+  }
+  const redirect = managementRedirect(profile, roles)
+  if (redirect) {
+    return <Navigate to={redirect} replace />
+  }
   return <>{children}</>
 }

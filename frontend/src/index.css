@@ -15,7 +15,7 @@
   --color-brand-hover:#631930;
   --color-brand-soft:#812440;
   --color-ink:#25232c;
-  --color-muted:#686671;
+  --color-muted:#5d5b66;
   --color-line:#e7e4e2;
   --radius-box:18px;
 }
@@ -49,12 +49,13 @@ h2 { font-size:19px }
 h3 { font-size:16px }
 .muted,.text-muted,.welcome-sub,.welcome-text,.event-info p,small { color:var(--muted) }
 .small,small { font-size:13px; line-height:1.55 }
-.kicker,.nav-group { font-weight:800; font-size:10px; color:var(--maroon); text-transform:uppercase; letter-spacing:.15em }
-.kicker { margin-bottom:8px }
-.btn,.year-tab,.auth-pixel-reset,.close { display:inline-flex; align-items:center; justify-content:center; text-align:center; gap:8px; border:1px solid var(--border-2); background:white; color:#423842; font-size:13px; font-weight:700; padding:10px 16px; min-height:42px; border-radius:11px; transition:background .16s,border-color .16s,box-shadow .16s }
-.btn:hover,.year-tab:hover,.auth-pixel-reset:hover,.close:hover { background:#fcf4f5; border-color:#cfa5ad; color:var(--maroon) }
-.btn-primary,.auth-pixel-submit,.year-tab.active { background:var(--maroon); border-color:var(--maroon); color:white; box-shadow:0 2px 4px #551c301a }
-.btn-primary:hover,.auth-pixel-submit:hover,.year-tab.active:hover { background:var(--maroon-700); color:white; border-color:var(--maroon-700) }
+.nav-group { font-weight:800; font-size:10px; color:var(--maroon); text-transform:uppercase; letter-spacing:.15em }
+.btn,.year-tab,.close { display:inline-flex; align-items:center; justify-content:center; text-align:center; gap:8px; border:1px solid var(--border-2); background:var(--surface); color:var(--ink); font-size:13px; font-weight:700; padding:10px 16px; min-height:42px; border-radius:11px; transition:background .16s,border-color .16s,box-shadow .16s }
+.btn:hover,.year-tab:hover,.close:hover { background:#fcf4f5; border-color:#cfa5ad; color:var(--maroon) }
+.btn-ghost,.btn-secondary { background:var(--surface); border-color:var(--border-2); color:var(--ink) }
+.btn-ghost:hover,.btn-secondary:hover { background:var(--maroon-soft); border-color:#cfa5ad; color:var(--maroon) }
+.btn-primary,.year-tab.active { background:var(--maroon); border-color:var(--maroon); color:white; box-shadow:0 2px 4px #551c301a }
+.btn-primary:hover,.year-tab.active:hover { background:var(--maroon-700); color:white; border-color:var(--maroon-700) }
 .btn-danger,.btn-danger-lg { color:#ad303c; background:#fff5f5; border-color:#f2d6d5 }
 .btn-sm,.year-tab { padding:7px 12px; min-height:34px; font-size:12px; border-radius:9px }
 .btn-link { color:var(--maroon); border:none; background:none }
@@ -131,7 +132,7 @@ label,.prov-form label { display:block; color:#433842; font-weight:650; font-siz
 .form-row > .form-group { flex:1 1 180px }
 .form-section h3,.settings-card h2,.settings-card h3 { margin-bottom:18px }
 .form-actions,.modal-actions { margin-top:18px }
-.form-actions.auth-pixel-actions { display:grid }
+.form-actions.auth-actions { display:grid }
 .prov-form .form-row { display:block }
 .modal-actions { justify-content:flex-end }
 .modal { position:fixed; inset:0; z-index:600; display:none; align-items:center; justify-items:center; background:#23132070; backdrop-filter:blur(5px); padding:16px; overflow:auto; grid-template-columns:minmax(0,1fr) }

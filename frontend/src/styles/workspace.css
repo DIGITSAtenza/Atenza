@@ -92,17 +92,17 @@ body:has(dialog[open],.sidebar.is-open) { overflow:hidden }
 .auth-container:has(.login-art) .auth-card { border:none; box-shadow:none }
 .auth-header { margin-bottom:24px }
 .auth-header h1 { font-size:28px; margin-bottom:8px }
-.auth-header p,.auth-pixel-hint { color:var(--muted); font-size:13px }
-.auth-pixel-password { position:relative }
-.auth-pixel-password input { padding-right:45px }
-.auth-pixel-toggle { position:absolute; right:0; top:0; height:100%; width:44px; color:var(--muted) }
-.auth-pixel-actions,.auth-pixel-aux { display:grid; grid-template-columns:1fr; gap:14px; text-align:center; font-size:13px }
-.auth-pixel-register { color:var(--muted) }
-.auth-pixel-register span,.auth-pixel-reset:last-of-type { color:var(--maroon); font-weight:700 }
-.auth-pixel-reset:last-of-type { border:none; min-height:0; padding:0 }
-.auth-pixel-divider { border-bottom:1px solid var(--border); margin:18px 0 }
-.auth-pixel-note { text-align:center; margin-top:18px }
-.auth-pixel-strip,.auth-pixel-star,.auth-pixel-lock { display:none }
+.auth-header p,.auth-hint { color:var(--muted); font-size:13px }
+.auth-password,.password-field { position:relative }
+.auth-password input,.password-field input { padding-right:48px }
+.auth-password-toggle,.password-field__toggle { position:absolute; right:0; top:0; height:100%; min-width:44px; min-height:44px; display:inline-grid; place-items:center; color:var(--muted); border-radius:0 10px 10px 0 }
+.auth-password-toggle:hover,.password-field__toggle:hover { color:var(--maroon) }
+.auth-actions,.auth-aux { display:grid; grid-template-columns:1fr; gap:14px; text-align:center; font-size:13px }
+.auth-register { color:var(--muted) }
+.auth-register span,.auth-reset-link { color:var(--maroon); font-weight:700 }
+.auth-reset-link { border:none; min-height:44px; padding:6px 8px; display:inline-flex; align-items:center; justify-content:center }
+.auth-divider { border-bottom:1px solid var(--border); margin:18px 0 }
+.auth-note { text-align:center; margin-top:18px }
 .dashboard-container .campus { padding:32px 36px; background-image:linear-gradient(90deg,#fbefe3 0%,#fbefe3 41%,transparent 72%),url('/img/campus.svg'); background-size:100% 100%,58% auto; background-position:center,right 53%; }
 .dashboard-container .campus h1 { font-size:clamp(24px,2.6vw,38px); letter-spacing:-.055em }
 .dashboard-container .welcome-meta { margin-top:15px }
@@ -125,7 +125,6 @@ body:has(dialog[open],.sidebar.is-open) { overflow:hidden }
   .nav-guest-actions .btn,.nav-guest-actions .nav-link { min-height:44px }
   .auth-card { padding:22px 16px }
   .auth-header h1 { font-size:25px }
-  .auth-container .auth-pixel-reset { min-height:44px }
   .auth-container :is(.static-email,.auth-header p),.nav-brand { overflow-wrap:anywhere }
   .landing-hero { padding:30px 20px max(145px,38vw); border-radius:20px }
   .landing-hero h1 { font-size:clamp(36px,10vw,52px) }

@@ -41,7 +41,8 @@
 }
 .ledger button[aria-pressed='true'],
 .ledger button[type='submit'] {
-  background: #800020;
+  background: var(--primary, #800020);
+  border-color: var(--primary, #800020);
   color: white;
 }
 .ledger button:disabled {
@@ -78,16 +79,58 @@
 }
 .ledger [role='alert'],
 .ledger [role='status']:not(:empty) {
-  padding: 12px;
-  background: var(--surface);
-  border-left: 4px solid #ba8729;
+  padding: 12px 14px;
+  border-radius: 10px;
   position: sticky;
   top: 4rem;
   z-index: 2;
 }
+.ledger [role='status']:not(:empty) {
+  background: var(--gold-soft, #fff6e7);
+  border: 1px solid var(--gold-border, #efdab7);
+  color: var(--maroon-900, #351e2b);
+}
+.ledger [role='alert'] {
+  background: #fce9e9;
+  border: 1px solid #f2c6cb;
+  color: #9b1c2c;
+}
 .ledger :focus-visible {
-  outline: 3px solid #268cca;
+  outline: 3px solid var(--maroon, #800020);
   outline-offset: 2px;
+}
+html[data-theme='dark'] .ledger .admin-section {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+html[data-theme='dark'] .ledger button,
+html[data-theme='dark'] .ledger summary {
+  background: var(--surface-2);
+  border-color: var(--border-2);
+  color: var(--text);
+}
+html[data-theme='dark'] .ledger button[aria-pressed='true'],
+html[data-theme='dark'] .ledger button[type='submit'] {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: white;
+}
+html[data-theme='dark'] .ledger input:not([type='checkbox']),
+html[data-theme='dark'] .ledger select {
+  background: var(--bg);
+  border-color: var(--border-2);
+  color: var(--text);
+}
+html[data-theme='dark'] .ledger [role='status']:not(:empty) {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+  color: var(--gold);
+}
+html[data-theme='dark'] .ledger [role='alert'] {
+  background: #49262f;
+  border-color: #73404c;
+  color: #ffb5bd;
 }
 @media print {
   body:has(.ledger) :is(nav, header, footer, button, .no-print, form, [role='status']) {

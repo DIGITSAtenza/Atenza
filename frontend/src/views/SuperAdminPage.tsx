@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Building2, Lock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { tableWrap } from '../lib/ui'
 import { isSuperAdmin } from '../lib/types'
 import { supabase } from '../lib/supabase'
 
@@ -29,19 +31,24 @@ export default function SuperAdminPage() {
     setLoading(true)
     setError(null)
     const { data, error: e } = await supabase.rpc('list_organizations')
-    if (e) setError(e.message)
-    else setOrgs((data ?? []) as Org[])
+    if (e) {
+      setError(e.message)
+    } else {
+      setOrgs((data ?? []) as Org[])
+    }
     setLoading(false)
   }, [])
 
   useEffect(() => {
-    if (superAdmin) void loadOrgs()
+    if (superAdmin) {
+      void loadOrgs()
+    }
   }, [superAdmin, loadOrgs])
 
   if (!superAdmin) {
     return (
       <div className="empty-state">
-        <div className="empty-state-icon">🔒</div>
+        <div className="empty-state-icon"><Lock aria-hidden="true" /></div>
         <p>
           <strong>Super admin only</strong>
           <br />
@@ -59,8 +66,9 @@ export default function SuperAdminPage() {
       p_name: name,
       p_slug: slug || null,
     })
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice('Organization created.')
       setName('')
       setSlug('')
@@ -69,40 +77,44 @@ export default function SuperAdminPage() {
   }
 
   async function toggleActive(o: Org) {
+    const action = o.is_active ? 'Deactivate' : 'Activate'
+    if (!window.confirm(`${action} organization "${o.name}" (${o.slug})?`)) {
+      return
+    }
     setError(null)
     setNotice(null)
     const { error: err } = await supabase.rpc('set_organization_active', {
       p_org_id: o.id,
       p_active: !o.is_active,
     })
-    if (err) setError(err.message)
-    else {
+    if (err) {
+      setError(err.message)
+    } else {
       setNotice(`${o.name} ${o.is_active ? 'deactivated' : 'activated'}.`)
       await loadOrgs()
     }
   }
 
   return (
-    <div className="admin-container">
-      <div className="admin-header">
+    <div className="campus-task campus-management">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Platform</div>
           <h1>Organizations</h1>
           <p className="welcome-sub">Provision organizations, admins and members</p>
         </div>
-        <div className="admin-header-actions">
-          <Link to="/" className="btn btn-secondary">← Back</Link>
+        <div className="header-actions">
+          <Link to="/" className="btn btn-ghost">← Back</Link>
         </div>
-      </div>
+      </section>
 
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
       {notice && <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>}
 
-      <div className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>Create Organization</h2>
         </div>
-        <form className="prov-form" onSubmit={createOrg}>
+        <form className="prov-form" onSubmit={(e) => { void createOrg(e) }}>
           <div className="form-row">
             <label htmlFor="org-name">Name</label>
             <input
@@ -126,9 +138,9 @@ export default function SuperAdminPage() {
           </div>
           <button className="btn btn-primary" type="submit">Create Organization</button>
         </form>
-      </div>
+      </section>
 
-      <div className="admin-section">
+      <section className="task-paper">
         <div className="section-header">
           <h2>All Organizations</h2>
           <span className="badge badge-muted">{orgs.length} total</span>
@@ -137,11 +149,11 @@ export default function SuperAdminPage() {
           <p className="small muted">Loading…</p>
         ) : orgs.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">🏢</div>
+            <div className="empty-state-icon"><Building2 aria-hidden="true" /></div>
             <p><strong>No organizations yet</strong><br />Create one above to get started.</p>
           </div>
         ) : (
-          <div className="table-responsive">
+          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Organizations" tabIndex={0}>
             <table className="admin-table">
               <thead>
                 <tr>
@@ -172,7 +184,7 @@ export default function SuperAdminPage() {
                     <td>
                       <div className="action-buttons">
                         <Link to={`/super-admin/org/${o.id}`} className="btn btn-sm btn-primary">Manage</Link>
-                        <button className="btn btn-sm btn-secondary" type="button" onClick={() => void toggleActive(o)}>
+                        <button className="btn btn-sm btn-ghost" type="button" onClick={() => { void toggleActive(o) }}>
                           {o.is_active ? 'Deactivate' : 'Activate'}
                         </button>
                       </div>
@@ -183,7 +195,7 @@ export default function SuperAdminPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }

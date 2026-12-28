@@ -90,9 +90,10 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   }
 
   useEffect(() => {
+    const onFocus = () => { void refreshPending() }
     void refreshPending()
-    window.addEventListener('focus', refreshPending)
-    return () => window.removeEventListener('focus', refreshPending)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
   }, [queueRevision])
 
   function showOutcome(id: string, outcome: DeliveryResult) {
@@ -127,7 +128,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
   useEffect(() => {
     if (!canSend) {return}
     let active = true
-    supabase
+    void supabase
       .from('events')
       .select('*')
       .eq('org_id', currentOrgId)
@@ -300,7 +301,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
           {needsReviewCount > 0 && <strong> · {needsReviewCount} need attention</strong>}
         </span>
         <button type="button" role="switch" aria-checked={offlineMode} aria-label="Offline Mode"
-          aria-describedby="scan-mode-help" className="btn btn-secondary" disabled={busy}
+          aria-describedby="scan-mode-help" className="btn btn-ghost" disabled={busy}
           onClick={() => {
             try { toggle(); setModeError('') }
             catch { setModeError('Cannot save the switch setting. Check browser storage permissions.') }
@@ -308,7 +309,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
           Offline mode {offlineMode ? 'on' : 'off'}
         </button>
         <Link className="btn btn-ghost" to="/offline"><RefreshCw /> Sync &amp; reviews</Link>
-        {online && profileUnavailable && <button type="button" className="btn btn-secondary" onClick={() => void refreshProfile()}>Retry verification</button>}
+        {online && profileUnavailable && <button type="button" className="btn btn-ghost" onClick={() => { void refreshProfile() }}>Retry verification</button>}
         {modeError && <span role="alert">{modeError}</span>}
       </div>
       {enqueueError && <p role="alert">{enqueueError}</p>}
@@ -321,8 +322,8 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
             <p>{selectedEvent} · {SESSION_LABELS[sessionType]}</p>
             <p>Compare with the student’s school ID. This attempt expires in {remaining} seconds.</p>
             <div className="modal-actions">
-              <button className="btn" onClick={discard}>Discard</button>
-              <button className="btn btn-primary" onClick={confirmIdentity}>Confirm and record</button>
+              <button type="button" className="btn" onClick={discard}>Discard</button>
+              <button type="button" className="btn btn-primary" onClick={confirmIdentity}>Confirm and record</button>
             </div>
           </div>
         </Modal>}
@@ -383,7 +384,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
           <button className="btn btn-primary" type="button" onClick={startScanner} disabled={locked || !selectedEvent || scannerRunning || busy}>
             <Camera /> {phase === 'starting' ? 'Starting…' : scannerRunning ? 'Scanning…' : 'Start scanning'}
           </button>
-          <button className="btn btn-secondary" type="button" onClick={stopScanner} disabled={!scannerRunning}>
+          <button className="btn btn-ghost" type="button" onClick={stopScanner} disabled={!scannerRunning}>
             <Square /> Stop
           </button>
         </div>
@@ -391,14 +392,14 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
         <div className="manual-entry">
           <h2>Manual entry</h2>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault()
               if (!/^\d{7}$/.test(manualId)) {
                 setFeedback({ status: 'failed', detail: 'Enter a 7-digit student ID.' })
                 return
               }
               if (!reason || (reason === 'Other' && !explanation.trim())) {return}
-              await requestScan(manualId, undefined, reason === 'Other' ? `Other: ${explanation.trim()}` : reason)
+              void requestScan(manualId, undefined, reason === 'Other' ? `Other: ${explanation.trim()}` : reason)
             }}
           >
             <label>Reason for manual entry

@@ -50,7 +50,7 @@ function StudentId({ profile }: { profile: UserProfile }) {
         {eventId && !events?.some(e => e.event_id === eventId) && <option value={eventId}>{eventId}</option>}
         {events?.map(e => <option key={e.event_id} value={e.event_id}>{e.event_date === today ? 'Today' : e.event_date} · {e.event_name}</option>)}
       </select>
-      {events === null && <p role="alert">Couldn’t load events. <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}
+      {events === null && <p role="alert">Couldn’t load events. <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}
       {eventId ? <EventCode key={`${eventId}:${attempt}`} profile={profile} eventId={eventId} /> :
         <p className="muted" role="status">{events?.length === 0 ? 'No current or upcoming events.' : 'Choose an event to show your attendance QR code.'}</p>}
     </section>
@@ -103,7 +103,7 @@ function EventCode({ profile, eventId }: { profile: UserProfile; eventId: string
     return () => { active = false }
   }, [profile, eventId, retry])
   if (code === undefined) {return <p role="status">Preparing your QR code…</p>}
-  if (!code) {return <p role="alert">Couldn’t prepare this code. Check your connection or select another event. <button className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
+  if (!code) {return <p role="alert">Couldn’t prepare this code. Check your connection or select another event. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
   const { event, src } = code
   return <div className="id-code">
     <button type="button" aria-label="Enlarge QR code" onClick={() => setLarge(true)}>
@@ -111,11 +111,11 @@ function EventCode({ profile, eventId }: { profile: UserProfile; eventId: string
     </button>
     <h3>{event.event_name}</h3>
     <p>{event.event_date} · {event.venue || 'Venue to be confirmed'}</p>
-    <button className="btn btn-primary" onClick={() => downloadId(src,event)}><Download /> Save QR for offline use</button>
+    <button type="button" className="btn btn-primary" onClick={() => downloadId(src,event)}><Download /> Save QR for offline use</button>
     <small>Keep this code private. It contains your name, student number and section. Show it only to the attendance officer.</small>
     {large && <Modal titleId="id-event" dismiss={() => setLarge(false)}>
       <div className="modal-content id-expanded">
-        <div className="task-heading"><h2 id="id-event">{event.event_name}</h2><button className="campus-round" aria-label="Close enlarged QR" onClick={() => setLarge(false)}><X /></button></div>
+        <div className="task-heading"><h2 id="id-event">{event.event_name}</h2><button type="button" className="campus-round" aria-label="Close enlarged QR" onClick={() => setLarge(false)}><X /></button></div>
         <img src={src} alt="Enlarged attendance QR code" />
         <strong>{fullName(profile)} · {profile.section}</strong>
       </div>

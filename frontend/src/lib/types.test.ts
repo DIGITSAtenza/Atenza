@@ -7,6 +7,7 @@ import {
   canPostAnnouncements,
   isRepresentativeOnly,
   canUseOfficerTools,
+  managementRedirect,
 } from './types'
 
 const adminProfile = { is_admin: 1 } as any
@@ -52,5 +53,19 @@ describe('role helpers', () => {
   it('isOfficer true when any role present', () => {
     expect(isOfficer([])).toBe(false)
     expect(isOfficer(['Secretary'])).toBe(true)
+  })
+
+  it('managementRedirect routes representatives to /scan, students to /, and allows officers/admins', () => {
+    expect(managementRedirect(studentProfile, ['Class Representative'])).toBe('/scan')
+    expect(managementRedirect(studentProfile, ['Year Representative'])).toBe('/scan')
+    expect(managementRedirect(studentProfile, ['Class Representative', 'Year Representative'])).toBe('/scan')
+    expect(managementRedirect(studentProfile, [])).toBe('/')
+    expect(managementRedirect(null, [])).toBe('/')
+    expect(managementRedirect(studentProfile, ['Secretary'])).toBeNull()
+    expect(managementRedirect(studentProfile, ['Treasurer'])).toBeNull()
+    expect(managementRedirect(studentProfile, ['President'])).toBeNull()
+    expect(managementRedirect(studentProfile, ['Class Representative', 'Secretary'])).toBeNull()
+    expect(managementRedirect(adminProfile, [])).toBeNull()
+    expect(managementRedirect(adminProfile, ['Class Representative'])).toBeNull()
   })
 })

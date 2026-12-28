@@ -28,7 +28,7 @@ export function restoreSelection(owner: ScannerIdentity): Selection {
         'date' in value && typeof value.date === 'string' && 'session' in value) {
       const session = SESSION_TYPES.find(type => type === value.session)
       if (session && (!value.event || /^\d{4}-\d{2}-\d{2}$/.test(value.date))) {
-        return { event: value.event, date: value.date, session, ...('verify' in value && value.verify === true ? { verify: true } : {}) }
+        return { event: value.event, date: value.date, session, ...('verify' in value && value.verify === true ? { verify: true } : null) }
       }
     }
   } catch {

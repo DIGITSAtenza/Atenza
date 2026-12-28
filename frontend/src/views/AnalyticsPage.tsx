@@ -5,6 +5,7 @@ import { canManageSanctions, canUseOfficerTools, FINANCE_ROLES, isRepresentative
 import { Link, useSearchParams } from 'react-router-dom'
 import SanctionAnalytics from './SanctionAnalytics'
 import { manilaDate } from '../lib/attendanceDate'
+import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
 import { tableWrap } from '../lib/ui'
 import { CalendarDays, CircleCheck, Clock3, Download, Printer, RefreshCw, ScanLine, TrendingUp } from 'lucide-react'
 
@@ -47,7 +48,7 @@ function DailyLine({ days, peak }: { days: AnalyticsData['daily']; peak: number 
             style={{ left: `${100 * i / (days.length - 1)}%` }}
             onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)} onClick={() => setSelected(i)}>
             <i style={{ bottom: `${100 * cnt / ceiling}%` }} />
-            {[0, 4, 9, 13].includes(i) && <span>{d.slice(5).replace('-', '/')}</span>}
+            {[0, 4, 9, 13].includes(i) && <span>{d.slice(5).replaceAll('-', '/')}</span>}
           </button>
         ))}
       </div>
@@ -57,7 +58,9 @@ function DailyLine({ days, peak }: { days: AnalyticsData['daily']; peak: number 
 
 function StatusPie({ present, late }: { present: number; late: number }) {
   const total = present + late
-  if (!total) return <p className="small muted">No present or late scans yet.</p>
+  if (!total) {
+    return <p className="small muted">No present or late scans yet.</p>
+  }
   const share = 100 * present / total
   return (
     <div className="status-split">
@@ -74,7 +77,9 @@ function StatusPie({ present, late }: { present: number; late: number }) {
 }
 
 function predict(daily: AnalyticsData['daily']) {
-  if (daily.filter(day => day.cnt > 0).length < 3) return null
+  if (daily.filter(day => day.cnt > 0).length < 3) {
+    return null
+  }
   const n = daily.length
   const xs = daily.map((_, i) => i)
   const ys = daily.map((r) => r.cnt)
@@ -93,33 +98,24 @@ function predict(daily: AnalyticsData['daily']) {
   return { trend, next_3 }
 }
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
 export default function AnalyticsPage() {
   const { profile, roles } = useAuth()
   const [params] = useSearchParams()
-  if (!profile || !canManageSanctions(profile, roles)) return <AttendanceAnalytics />
+  if (!profile || !canManageSanctions(profile, roles)) {
+    return <AttendanceAnalytics />
+  }
   const finance = roles.some(role => FINANCE_ROLES.includes(role))
   const view = params.get('view')
   const sanctions = view === 'sanctions' || (view !== 'attendance' && finance)
-  return <>
-    <nav className="header-actions" aria-label="Analytics reports" style={{ marginBottom: 20 }}>
-      <Link className={`btn ${sanctions ? 'btn-primary' : ''}`} aria-current={sanctions ? 'page' : undefined} to="?view=sanctions">Sanctions</Link>
-      <Link className={`btn ${!sanctions ? 'btn-primary' : ''}`} aria-current={!sanctions ? 'page' : undefined} to="?view=attendance">Attendance</Link>
-    </nav>
-    {sanctions ? <SanctionAnalytics key={`${profile.id}:${profile.org_id}`} orgId={profile.org_id} /> : <AttendanceAnalytics />}
-  </>
+  return (
+    <div className="campus-task">
+      <nav className="task-tabs" aria-label="Analytics reports">
+        <Link aria-current={sanctions ? 'page' : undefined} to="?view=sanctions">Sanctions</Link>
+        <Link aria-current={!sanctions ? 'page' : undefined} to="?view=attendance">Attendance</Link>
+      </nav>
+      {sanctions ? <SanctionAnalytics key={`${profile.id}:${profile.org_id}`} orgId={profile.org_id} /> : <AttendanceAnalytics />}
+    </div>
+  )
 }
 
 function AttendanceAnalytics() {
@@ -140,8 +136,12 @@ function AttendanceAnalytics() {
         supabase.rpc('analytics_data'),
         canReport ? supabase.from('events').select('has_am_session, has_pm_session').in('status', ['upcoming', 'active']) : null,
       ])
-      if (report.error || !report.data) throw new Error(report.error?.message || 'No analytics returned.')
-      if (sessions?.error) throw new Error(sessions.error.message)
+      if (report.error || !report.data) {
+        throw new Error(report.error?.message || 'No analytics returned.')
+      }
+      if (sessions?.error) {
+        throw new Error(sessions.error.message)
+      }
       setData(report.data as AnalyticsData)
       setSessionEvents(sessions?.data ?? [])
     } catch (err) {
@@ -153,7 +153,9 @@ function AttendanceAnalytics() {
   }, [canReport])
 
   useEffect(() => {
-    if (!representative) void load()
+    if (!representative) {
+      void load()
+    }
   }, [load, representative])
 
   const daily = useMemo(() => lastTwoWeeks(data?.daily ?? []), [data])
@@ -168,17 +170,21 @@ function AttendanceAnalytics() {
   const multiSession = sessionEvents.filter((e) => e.has_am_session && e.has_pm_session).length
 
   function exportCsv() {
-    if (!officer || !data) return
+    if (!officer || !data) {
+      return
+    }
     const rows = [
       ['Event', 'Event ID', 'Date', 'Scans', 'Present', 'Late'],
       ...data.events.map((e) => [e.event_name, e.event_id, e.event_date, e.scans, e.present, e.late]),
     ]
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
+    const csv = rows.map((r) => r.map((c) => csvCell(c)).join(',')).join('\n')
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `analytics-${manilaDate()}.csv`)
   }
 
   function exportPdf() {
-    if (!officer || !data) return
+    if (!officer || !data) {
+      return
+    }
     const win = window.open('', '_blank')
     if (!win) {
       setError('Allow pop-ups to open the printable report.')
@@ -204,33 +210,35 @@ function AttendanceAnalytics() {
     win.print()
   }
 
-  if (representative || error?.includes('Class Representatives'))
+  if (representative || error?.includes('Class Representatives')) {
     return (
       <div className="empty-state">
         <p>Representatives only have scanner access.</p>
       </div>
     )
+  }
 
   return (
-    <div className="analytics-page">
-      <section className="welcome-section">
+    <div className="campus-task analytics-page">
+      <section className="task-heading">
         <div>
-          <div className="kicker">Analytics Dashboard</div>
           <h1>Attendance trends</h1>
           <p className="welcome-sub">{canReport ? 'Counts include individual time-in and time-out scans.' : 'Your personal event attendance.'}</p>
         </div>
         <div className="header-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => void load()} disabled={loading}>
-            <RefreshCw />{loading ? 'Loading…' : 'Refresh'}
+          <button className="btn btn-ghost" type="button" onClick={() => { void load() }} disabled={loading}>
+            <RefreshCw aria-hidden="true" />{loading ? 'Loading…' : 'Refresh'}
           </button>
-          {officer && <>
-          <button className="btn btn-primary" type="button" onClick={exportCsv} disabled={loading || !data.events.length}>
-            <Download /> CSV
-          </button>
-          <button className="btn btn-ghost" type="button" onClick={exportPdf} disabled={loading || !data.events.length}>
-            <Printer /> PDF
-          </button>
-          </>}
+          {officer && (
+            <>
+              <button className="btn btn-primary" type="button" onClick={exportCsv} disabled={loading || !data.events.length}>
+                <Download aria-hidden="true" /> CSV
+              </button>
+              <button className="btn btn-ghost" type="button" onClick={exportPdf} disabled={loading || !data.events.length}>
+                <Printer aria-hidden="true" /> PDF
+              </button>
+            </>
+          )}
         </div>
       </section>
 
@@ -243,14 +251,14 @@ function AttendanceAnalytics() {
           {!officer && data.personal && (
             <section className="stats-grid">
               <div className="stat-card">
-                <div className="stat-icon"><CircleCheck /></div>
+                <div className="stat-icon"><CircleCheck aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value">{data.personal.present}</span>
                   <span className="stat-label">Events Present</span>
                 </div>
               </div>
               <div className="stat-card">
-                <div className="stat-icon"><CalendarDays /></div>
+                <div className="stat-icon"><CalendarDays aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value">{data.personal.total}</span>
                   <span className="stat-label">Events Tracked</span>
@@ -262,28 +270,28 @@ function AttendanceAnalytics() {
           {officer && (
             <section className="stats-grid" aria-label="Analytics KPIs">
               <div className="stat-card">
-                <div className="stat-icon"><CalendarDays /></div>
+                <div className="stat-icon"><CalendarDays aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value">{data.events.length}</span>
                   <span className="stat-label">Events Tracked</span>
                 </div>
               </div>
               <div className="stat-card stat-present">
-                <div className="stat-icon"><ScanLine /></div>
+                <div className="stat-icon"><ScanLine aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value">{totalScans}</span>
                   <span className="stat-label">Total Scans</span>
                 </div>
               </div>
               <div className="stat-card stat-incomplete">
-                <div className="stat-icon"><Clock3 /></div>
+                <div className="stat-icon"><Clock3 aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value">{multiSession}</span>
                   <span className="stat-label">Active or upcoming AM + PM events</span>
                 </div>
               </div>
               <div className="stat-card stat-late">
-                <div className="stat-icon"><TrendingUp /></div>
+                <div className="stat-icon"><TrendingUp aria-hidden="true" /></div>
                 <div className="stat-info">
                   <span className="stat-value" style={{ fontSize: 15 }}>
                     {pred ? pred.next_3.join(' → ') : 'Not enough data'}
@@ -296,7 +304,7 @@ function AttendanceAnalytics() {
 
           {officer && (
             <div className="analytics-panel-grid">
-              <section className="events-section analytics-panel">
+              <section className="task-paper analytics-panel">
                 <div className="section-header">
                   <h2>Daily scans</h2>
                   <span className="small muted">Last 14 days · Manila</span>
@@ -313,7 +321,7 @@ function AttendanceAnalytics() {
                 </p>
               </section>
 
-              <section className="events-section analytics-panel">
+              <section className="task-paper analytics-panel">
                 <div className="section-header">
                   <h2>Scan status</h2>
                   <span className="small muted">All events</span>
@@ -321,7 +329,7 @@ function AttendanceAnalytics() {
                 <StatusPie present={totalPresent} late={totalLate} />
               </section>
 
-              <section className="events-section analytics-panel">
+              <section className="task-paper analytics-panel">
                 <div className="section-header">
                   <h2>Recent events</h2>
                   <span className="small muted"><i className="hbar-fill present" /> Present / <i className="hbar-fill late" /> Late</span>
@@ -330,23 +338,21 @@ function AttendanceAnalytics() {
                   <p className="small muted">No events with scans yet.</p>
                 ) : (
                   <div className="hbar-chart">
-                    {recent.map((e) => {
-                      return (
-                        <div className="hbar-row" key={e.event_id}>
-                          <span className="hbar-label" title={e.event_name}>{e.event_name}</span>
-                          <div className="hbar-track">
-                            <div className="hbar-fill present" style={{ width: `${(e.present / maxEvent) * 100}%` }} />
-                            <div className="hbar-fill late" style={{ width: `${(e.late / maxEvent) * 100}%` }} />
-                          </div>
-                          <span className="small muted">{e.present}/{e.late}</span>
+                    {recent.map((e) => (
+                      <div className="hbar-row" key={e.event_id}>
+                        <span className="hbar-label" title={e.event_name}>{e.event_name}</span>
+                        <div className="hbar-track">
+                          <div className="hbar-fill present" style={{ width: `${(e.present / maxEvent) * 100}%` }} />
+                          <div className="hbar-fill late" style={{ width: `${(e.late / maxEvent) * 100}%` }} />
                         </div>
-                      )
-                    })}
+                        <span className="small muted">{e.present}/{e.late}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
 
-              <section className="events-section analytics-panel">
+              <section className="task-paper analytics-panel">
                 <div className="section-header">
                   <h2>Scans by section</h2>
                   <span className="small muted">Total · Present</span>
@@ -355,27 +361,25 @@ function AttendanceAnalytics() {
                   <p className="small muted">No section data.</p>
                 ) : (
                   <div className="hbar-chart">
-                    {data.sections.map((s) => {
-                      return (
-                        <div className="hbar-row" key={s.section}>
-                          <span className="hbar-label">{s.section}</span>
-                          <div className="hbar-track">
-                            <div className="hbar-fill present" style={{ width: `${(s.cnt / maxSection) * 100}%` }} />
-                          </div>
-                          <span className="small muted">{s.cnt} · {s.present}</span>
+                    {data.sections.map((s) => (
+                      <div className="hbar-row" key={s.section}>
+                        <span className="hbar-label">{s.section}</span>
+                        <div className="hbar-track">
+                          <div className="hbar-fill present" style={{ width: `${(s.cnt / maxSection) * 100}%` }} />
                         </div>
-                      )
-                    })}
+                        <span className="small muted">{s.cnt} · {s.present}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
 
-              <section className="events-section analytics-panel">
+              <section className="task-paper analytics-panel">
                 <div className="section-header">
                   <h2>Session totals</h2>
                 </div>
                 <div className="small muted" style={{ lineHeight: 1.6 }}>
-                  <strong style={{ color: 'var(--maroon)' }}>{multiSession}</strong> of{' '}
+                  <strong style={{ color: 'var(--campus-accent, var(--maroon))' }}>{multiSession}</strong> of{' '}
                   <strong>{sessionEvents.length}</strong> active/upcoming events are multi-session (AM + PM).
                 </div>
                 <hr className="divider" />
@@ -393,12 +397,12 @@ function AttendanceAnalytics() {
           )}
 
           {officer && (
-            <section className="events-section">
+            <section className="task-paper">
               <div className="section-header">
                 <h2>Event breakdown</h2>
                 <span className="small muted">Sorted by date</span>
               </div>
-              <div className={`table-responsive ${tableWrap}`}>
+              <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Event attendance breakdown" tabIndex={0}>
                 <table className="admin-table">
                   <thead>
                     <tr>
