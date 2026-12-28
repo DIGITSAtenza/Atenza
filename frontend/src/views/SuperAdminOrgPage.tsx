@@ -126,8 +126,8 @@ export default function SuperAdminOrgPage() {
       setError('Creating Auth logins requires the Hono API (VITE_API_BASE). Configure it to provision org admins.')
       return
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
       return
     }
     setCreatingAdmin(true)
@@ -275,7 +275,7 @@ export default function SuperAdminOrgPage() {
               id="password"
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

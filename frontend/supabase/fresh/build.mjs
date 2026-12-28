@@ -10,7 +10,10 @@ const files = [
   '016_org_scoped_rls.sql', '016b_org_scope_rpcs.sql', '017_provisioning.sql',
   '018_event_gate_admin_tier.sql', '019_sanctions.sql', '021_scan_reconciliation.sql',
   '022_officer_role_self_read.sql', '023_read_indexes.sql', 'permissions.sql',
-  '024_profile_registration.sql', '025_scan_codes.sql',
+  '024_profile_registration.sql', '025_scan_codes.sql', '026_finance_foundations.sql',
+  '027_finance_assessments.sql', '028_finance_ledger.sql', '029_station_verification.sql',
+  '030_attendance_cases.sql', '031_review_clearance.sql', '032_attendance_stations.sql',
+  '033_attendance_release_guards.sql', '034_p0_access_hardening.sql', '035_p1_integrity_fixes.sql',
 ]
 const sql = files.map(name => {
   const body = read(name === 'permissions.sql' ? name : '../migrations/' + name).replace(/^(BEGIN|COMMIT);\s*$/gim, '')

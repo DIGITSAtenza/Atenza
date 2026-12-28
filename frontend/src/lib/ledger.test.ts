@@ -95,3 +95,12 @@ test('partial imports, GCash and cash transfers reconcile without duplicate inco
   act(auditor, { action: 'accept', parent: transfer.id })
   expect([cashHeld(b, 'GCash'), cashHeld(b, treasurer), cashHeld(b, auditor)]).toEqual([2500, 2000, 3000])
 })
+test('semester close is blocked while attendance holds remain open', () => {
+  const { b, act } = fixture()
+  b.attendanceHolds = [{ student, period }]
+  expect(() => act(treasurer, { action: 'close', period, note: 'Closing term' })).toThrow(
+    /Resolve pending items before closing/i,
+  )
+  b.attendanceHolds = []
+  expect(act(treasurer, { action: 'close', period, note: 'Closing term' }).action).toBe('close')
+})

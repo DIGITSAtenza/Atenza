@@ -1,0 +1,190 @@
+import { PGlite } from '@electric-sql/pglite'
+import { expect, test } from 'vitest'
+import base from '../../supabase/fresh/base.sql?raw'
+import m001 from '../../supabase/migrations/001_rls_and_functions.sql?raw'
+import m002 from '../../supabase/migrations/002_admin_and_bulk.sql?raw'
+import m003 from '../../supabase/migrations/003_allow_null_password_hash.sql?raw'
+import m004 from '../../supabase/migrations/004_announcements.sql?raw'
+import m005 from '../../supabase/migrations/005_analytics.sql?raw'
+import m006 from '../../supabase/migrations/006_google_link.sql?raw'
+import m007 from '../../supabase/migrations/007_role_access.sql?raw'
+import m008 from '../../supabase/migrations/008_one_active_role_per_user.sql?raw'
+import m009a from '../../supabase/migrations/009_attendance_scan_unique.sql?raw'
+import m009b from '../../supabase/migrations/009_scan_local_timezone.sql?raw'
+import m010 from '../../supabase/migrations/010_offline_sync_and_reviews.sql?raw'
+import m011 from '../../supabase/migrations/011_scan_owner_required.sql?raw'
+import m012 from '../../supabase/migrations/012_admin_bulk_delete.sql?raw'
+import m013 from '../../supabase/migrations/013_delete_event.sql?raw'
+import m014 from '../../supabase/migrations/014_organizations_foundation.sql?raw'
+import m015 from '../../supabase/migrations/015_memberships.sql?raw'
+import m016 from '../../supabase/migrations/016_org_scoped_rls.sql?raw'
+import m016b from '../../supabase/migrations/016b_org_scope_rpcs.sql?raw'
+import m017 from '../../supabase/migrations/017_provisioning.sql?raw'
+import m018 from '../../supabase/migrations/018_event_gate_admin_tier.sql?raw'
+import m019 from '../../supabase/migrations/019_sanctions.sql?raw'
+import m021 from '../../supabase/migrations/021_scan_reconciliation.sql?raw'
+import m022 from '../../supabase/migrations/022_officer_role_self_read.sql?raw'
+import m023 from '../../supabase/migrations/023_read_indexes.sql?raw'
+import m024 from '../../supabase/migrations/024_profile_registration.sql?raw'
+import m025 from '../../supabase/migrations/025_scan_codes.sql?raw'
+import m026 from '../../supabase/migrations/026_finance_foundations.sql?raw'
+import m027 from '../../supabase/migrations/027_finance_assessments.sql?raw'
+import m028 from '../../supabase/migrations/028_finance_ledger.sql?raw'
+import m029 from '../../supabase/migrations/029_station_verification.sql?raw'
+import m030 from '../../supabase/migrations/030_attendance_cases.sql?raw'
+import m031 from '../../supabase/migrations/031_review_clearance.sql?raw'
+import m032 from '../../supabase/migrations/032_attendance_stations.sql?raw'
+import m033 from '../../supabase/migrations/033_attendance_release_guards.sql?raw'
+import m034 from '../../supabase/migrations/034_p0_access_hardening.sql?raw'
+import m035 from '../../supabase/migrations/035_p1_integrity_fixes.sql?raw'
+import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
+
+test('P1 migration chain 001-035 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create role service_role bypassrls;
+      create schema auth;
+      create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+      create function auth.uid() returns uuid language sql as $$
+        select nullif(current_setting('test.uid', true), '')::uuid
+      $$;
+      create function auth.jwt() returns jsonb language sql as $$ select '{}'::jsonb $$;
+    `)
+
+    for (const sql of [
+      base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
+      m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m035,
+    ]) {
+      await db.exec(sql)
+    }
+
+    const checks = (await db.query<{ check_name: string; present: boolean }>(inventory)).rows
+    expect(checks).toHaveLength(10)
+    expect(checks.every((c) => c.present)).toBe(true)
+
+    const uidAdmin1 = '00000000-0000-0000-0000-000000000001'
+    const uidAdmin2 = '00000000-0000-0000-0000-000000000002'
+    const uidStudent = '00000000-0000-0000-0000-000000000003'
+    const uidLate = '00000000-0000-0000-0000-000000000004'
+    const uidOtherOff = '00000000-0000-0000-0000-000000000005'
+    const uidDisposable = '00000000-0000-0000-0000-000000000006'
+    const uidSanctioned = '00000000-0000-0000-0000-000000000007'
+
+    await db.exec(`
+      insert into public.organizations (id, name, slug, is_active) values (2, 'Club B', 'club-b', true);
+      insert into public.users (id, student_id, first_name, last_name, section, year_level, gender, org_id, auth_user_id, is_active, is_verified, is_admin, is_super_admin) values
+        (1, 'ADMIN001', 'OrgA', 'Admin', 'N/A', 'N/A', 'N/A', 1, '${uidAdmin1}', 1, 1, 1, true),
+        (2, 'ADMIN002', 'OrgB', 'Admin', 'N/A', 'N/A', 'N/A', 2, '${uidAdmin2}', 1, 1, 1, false),
+        (3, '2026001', 'Stu', 'One', 'BSIT 2A', '2nd', 'F', 1, '${uidStudent}', 1, 1, 0, false),
+        (4, '2026002', 'Stu', 'Late', 'BSIT 2A', '2nd', 'M', 1, '${uidLate}', 1, 1, 0, false),
+        (5, '2026003', 'OrgB', 'Officer', 'BSIT 2A', '2nd', 'M', 2, '${uidOtherOff}', 1, 1, 0, false),
+        (6, '2026004', 'Disp', 'Member', 'BSIT 2A', '2nd', 'F', 1, '${uidDisposable}', 1, 1, 0, false),
+        (7, '2026005', 'Sanc', 'Member', 'BSIT 2A', '2nd', 'F', 1, '${uidSanctioned}', 1, 1, 0, false);
+      insert into public.memberships (user_id, org_id, is_admin, status) values
+        (3, 2, false, 'active'),
+        (5, 1, false, 'active')
+      on conflict do nothing;
+      insert into public.events (event_id, event_name, event_date, has_am_session, has_pm_session, status, org_id) values
+        ('EVT-FULL', 'Full Day', '2026-08-20', 1, 1, 'completed', 1),
+        ('EVT-CLEAN', 'No Finance', '2026-08-21', 1, 0, 'upcoming', 1);
+      insert into public.attendance (record_id, student_id, student_name, section, event_id, session_type, scan_time, attendance_date, scanned_by, status, org_id) values
+        ('ATT-1', '2026001', 'Stu One', 'BSIT 2A', 'EVT-FULL', 'am_in', '2026-08-20T08:00:00+08:00', '2026-08-20', 1, 'Present', 1),
+        ('ATT-2', '2026001', 'Stu One', 'BSIT 2A', 'EVT-FULL', 'am_out', '2026-08-20T12:00:00+08:00', '2026-08-20', 1, 'Present', 1),
+        ('ATT-3', '2026002', 'Stu Late', 'BSIT 2A', 'EVT-FULL', 'am_in', '2026-08-20T08:30:00+08:00', '2026-08-20', 1, 'Late', 1),
+        ('ATT-4', '2026002', 'Stu Late', 'BSIT 2A', 'EVT-FULL', 'am_out', '2026-08-20T12:00:00+08:00', '2026-08-20', 1, 'Present', 1),
+        ('ATT-5', '2026002', 'Stu Late', 'BSIT 2A', 'EVT-FULL', 'pm_in', '2026-08-20T13:30:00+08:00', '2026-08-20', 1, 'Late', 1),
+        ('ATT-6', '2026002', 'Stu Late', 'BSIT 2A', 'EVT-FULL', 'pm_out', '2026-08-20T17:00:00+08:00', '2026-08-20', 1, 'Present', 1),
+        ('ATT-7', '2026003', 'OrgB Officer', 'BSIT 2A', 'EVT-FULL', 'am_in', '2026-08-20T08:30:00+08:00', '2026-08-20', 1, 'Late', 1),
+        ('ATT-8', '2026003', 'OrgB Officer', 'BSIT 2A', 'EVT-FULL', 'am_out', '2026-08-20T12:00:00+08:00', '2026-08-20', 1, 'Present', 1);
+      select public.update_attendance_summary('2026001', 'EVT-FULL');
+      select public.update_attendance_summary('2026002', 'EVT-FULL');
+      select public.update_attendance_summary('2026003', 'EVT-FULL');
+    `)
+
+    // P1-1: Full-day summary classifications.
+    const summaries = (
+      await db.query<{ student_id: string; overall_status: string }>(
+        `select student_id, overall_status from public.attendance_summary where event_id = 'EVT-FULL' order by student_id`,
+      )
+    ).rows
+    expect(summaries).toEqual([
+      { student_id: '2026001', overall_status: 'Incomplete' },
+      { student_id: '2026002', overall_status: 'Late' },
+      { student_id: '2026003', overall_status: 'Incomplete' },
+    ])
+
+    // P1-2: Same user can hold active Secretary role in Org 1 and Org 2 simultaneously.
+    await db.exec(`set role authenticated; set test.uid = '${uidAdmin1}';`)
+    await db.query(`select public.assign_officer('2026001', 'Secretary')`)
+    await db.exec(`set test.uid = '${uidAdmin2}';`)
+    await db.query(`select public.assign_officer('2026001', 'Secretary')`)
+    await db.query(`select public.assign_officer('2026003', 'Secretary')`)
+    await db.exec(`reset role;`)
+    const roleRows = (
+      await db.query<{ org_id: number; role: string }>(
+        `select org_id, role from public.officer_roles where user_id = 3 and is_active = 1 order by org_id`,
+      )
+    ).rows
+    expect(roleRows).toEqual([
+      { org_id: 1, role: 'Secretary' },
+      { org_id: 2, role: 'Secretary' },
+    ])
+
+    // P1-3: Sanctions use active memberships, exclude Org 1 officers only, and exempt Late.
+    await db.exec(`set role authenticated; set test.uid = '${uidAdmin1}';`)
+    const generated = (
+      await db.query<{ count: number }>(`select public.generate_sanctions('EVT-FULL') as count`)
+    ).rows[0].count
+    expect(generated).toBe(3) // 2026003 (Org 2 officer), 2026004, 2026005 — NOT 2026001 (Org 1 officer) or 2026002 (Late)
+    await db.exec(`reset role;`)
+    const sanctioned = (
+      await db.query<{ student_id: string }>(
+        `select student_id from public.sanctions where event_id = 'EVT-FULL' order by student_id`,
+      )
+    ).rows.map((r) => r.student_id)
+    expect(sanctioned).toEqual(['2026003', '2026004', '2026005'])
+
+    // P1-4: Cross-actor request_id collision in finance_journal raises cleanly.
+    const reqUuid = '99999999-9999-4999-8999-999999999999'
+    await db.exec(`grant usage on schema public to service_role; grant select on all tables in schema public to service_role; set role service_role;`)
+    const snap = (
+      await db.query<{ book: { revision: string } }>(
+        `select public.finance_journal('${uidAdmin1}', 1, '${reqUuid}', '', null) as book`,
+      )
+    ).rows[0].book
+    await db.query(`select public.finance_journal($1, 1, $2, $3, $4::jsonb)`, [
+      uidAdmin1,
+      reqUuid,
+      snap.revision,
+      JSON.stringify([{ action: 'publish', id: `${reqUuid}:1`, actor: 'ADMIN001', parts: [] }]),
+    ])
+    await expect(
+      db.query(`select public.finance_journal($1, 1, $2, $3, $4::jsonb)`, [
+        uidStudent,
+        reqUuid,
+        snap.revision,
+        JSON.stringify([{ action: 'publish', id: `${reqUuid}:1`, actor: '2026001', parts: [] }]),
+      ]),
+    ).rejects.toThrow(/Duplicate request ID/i)
+
+    // P1-5: Hard-delete RPCs preserve events/members with financial or sanction history.
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidAdmin1}';`)
+    await expect(db.query(`select public.delete_event('EVT-FULL')`)).rejects.toThrow(
+      /financial or sanction history/i,
+    )
+    await expect(db.query(`select public.delete_user_local(7)`)).rejects.toThrow(
+      /financial or sanction history/i,
+    )
+    const bulkDeleted = (
+      await db.query<{ n: number }>(`select public.delete_all_members() as n`)
+    ).rows[0].n
+    expect(bulkDeleted).toBe(1) // Only user 6 (disposable) is removed.
+    expect((await db.query(`select public.delete_event('EVT-CLEAN')`)).rows).toHaveLength(1)
+  } finally {
+    await db.close()
+  }
+}, 30_000)
