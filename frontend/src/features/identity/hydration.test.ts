@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createIdentityRequestCoordinator, createIdentityResolver, emptyIdentity } from './hydration'
-import type { IdentityHydrationServices, IdentityState } from './hydration'
+import { createIdentityHydration, emptyIdentity } from './hydration'
+import type { IdentityHydrationServices, IdentityQuery, IdentityState } from './hydration'
+import { scannerFor } from '../../lib/scannerIdentity'
 import type { ScannerIdentity } from '../../lib/scannerIdentity'
 import type { UserProfile } from '../../lib/types'
 
@@ -37,16 +38,31 @@ function services(overrides: Partial<IdentityHydrationServices> = {}): IdentityH
     loadRoles: vi.fn(async () => ({ data: ['Secretary'], failed: false, status: 200 })),
     getCachedScanner: vi.fn(() => scanner),
     cacheScanner: vi.fn(),
-    scannerFor: vi.fn(() => scanner),
+    scannerFor,
     isOnline: vi.fn(() => true),
     ...overrides,
   }
 }
 
+async function hydrate(dependencies: IdentityHydrationServices) {
+  const publish = vi.fn<(identity: IdentityState, loading: boolean) => void>()
+  const hydration = createIdentityHydration(dependencies, publish)
+  hydration.setAccount('auth-8', false)
+  await hydration.load('auth-8')
+  expect(publish.mock.lastCall?.[1]).toBe(false)
+  return publish.mock.lastCall?.[0]
+}
+
+function deferredQuery<T>() {
+  let finish!: (result: IdentityQuery<T>) => void
+  const pending = new Promise<IdentityQuery<T>>((resolve) => { finish = resolve })
+  return { pending, finish }
+}
+
 describe('identity hydration', () => {
   it('loads profile and active roles and caches a verified scanner identity', async () => {
     const dependencies = services()
-    const result = await createIdentityResolver(dependencies)('auth-8')
+    const result = await hydrate(dependencies)
     expect(result).toEqual({ status: 'verified', profile, roles: ['Secretary'], scanner })
     expect(dependencies.loadRoles).toHaveBeenCalledWith(profile)
     expect(dependencies.cacheScanner).toHaveBeenCalledWith(scanner)
@@ -54,43 +70,97 @@ describe('identity hydration', () => {
 
   it('returns empty and clears cached scanner coordinates when the profile is missing', async () => {
     const dependencies = services({ loadProfile: vi.fn(async () => ({ data: null, failed: false, status: 200 })) })
-    await expect(createIdentityResolver(dependencies)('auth-8')).resolves.toEqual(emptyIdentity)
+    await expect(hydrate(dependencies)).resolves.toEqual(emptyIdentity)
     expect(dependencies.cacheScanner).toHaveBeenCalledWith(null)
     expect(dependencies.loadRoles).not.toHaveBeenCalled()
   })
 
   it('uses same-user cached scanner coordinates only for temporary failures', async () => {
     const temporary = services({ loadProfile: vi.fn(async () => ({ data: null, failed: true, status: 503 })) })
-    await expect(createIdentityResolver(temporary)('auth-8')).resolves.toMatchObject({ status: 'unavailable', scanner })
+    await expect(hydrate(temporary)).resolves.toMatchObject({ status: 'unavailable', scanner })
     expect(temporary.cacheScanner).not.toHaveBeenCalled()
 
     const revoked = services({ loadProfile: vi.fn(async () => ({ data: null, failed: true, status: 403 })) })
-    await expect(createIdentityResolver(revoked)('auth-8')).resolves.toMatchObject({ status: 'unavailable', scanner: null })
+    await expect(hydrate(revoked)).resolves.toMatchObject({ status: 'unavailable', scanner: null })
     expect(revoked.cacheScanner).toHaveBeenCalledWith(null)
   })
 
   it('clears cached scanner coordinates when role hydration confirms revocation', async () => {
     const dependencies = services({ loadRoles: vi.fn(async () => ({ data: null, failed: true, status: 403 })) })
-    await expect(createIdentityResolver(dependencies)('auth-8')).resolves.toMatchObject({ status: 'unavailable', profile: null, scanner: null })
+    await expect(hydrate(dependencies)).resolves.toMatchObject({ status: 'unavailable', profile: null, scanner: null })
     expect(dependencies.cacheScanner).toHaveBeenCalledWith(null)
   })
 
   it('returns offline with the verified profile if connectivity drops during role loading', async () => {
     let checks = 0
     const dependencies = services({ isOnline: vi.fn(() => ++checks === 1) })
-    await expect(createIdentityResolver(dependencies)('auth-8')).resolves.toMatchObject({ status: 'offline', profile, scanner })
+    await expect(hydrate(dependencies)).resolves.toMatchObject({ status: 'offline', profile, scanner })
   })
 
-  it('prevents an older account request from replacing the newest identity', async () => {
-    let finishOld: ((identity: IdentityState) => void) | undefined
-    const resolve = vi.fn((authUserId: string) => authUserId === 'old'
-      ? new Promise<IdentityState>((done) => { finishOld = done })
-      : Promise.resolve({ ...emptyIdentity, status: 'verified' as const, profile }))
-    const coordinator = createIdentityRequestCoordinator(resolve)
-    const oldRequest = coordinator.load('old')
-    await expect(coordinator.load('new')).resolves.toMatchObject({ stale: false, identity: { profile, status: 'verified' } })
-    if (!finishOld) { throw Error('Expected the old request to remain pending.') }
-    finishOld({ ...emptyIdentity, status: 'verified', profile: { ...profile, auth_user_id: 'old' } })
-    await expect(oldRequest).resolves.toEqual({ stale: true, identity: null })
+  it('keeps a revoked scanner out of offline fallback when an older role response arrives last', async () => {
+    const old = deferredQuery<string[]>()
+    const loadRoles = vi.fn<IdentityHydrationServices['loadRoles']>()
+      .mockReturnValueOnce(old.pending)
+      .mockResolvedValueOnce({ data: [], failed: false, status: 200 })
+    let cached: ScannerIdentity | null = scanner
+    let online = true
+    const publish = vi.fn()
+    const hydration = createIdentityHydration(services({
+      loadRoles, isOnline: () => online,
+      cacheScanner: (value) => { cached = value },
+      getCachedScanner: () => cached,
+    }), publish)
+    hydration.setAccount('auth-8', false)
+    const older = hydration.load('auth-8')
+    await Promise.resolve()
+    expect(loadRoles).toHaveBeenCalledOnce()
+    await hydration.load('auth-8')
+    expect(cached).toBeNull()
+    old.finish({ data: ['Secretary'], failed: false, status: 200 })
+    await older
+    expect(cached).toBeNull()
+    expect(publish).toHaveBeenCalledTimes(2)
+    online = false
+    await hydration.load('auth-8')
+    expect(publish).toHaveBeenLastCalledWith({ ...emptyIdentity, status: 'unavailable' }, false)
+  })
+
+  it('ignores stale profile failures and retries from a previous account', async () => {
+    const old = deferredQuery<UserProfile>()
+    const loadProfile = vi.fn<IdentityHydrationServices['loadProfile']>()
+      .mockReturnValueOnce(old.pending)
+      .mockResolvedValue({ data: profile, failed: false, status: 200 })
+    const dependencies = services({ loadProfile })
+    const publish = vi.fn()
+    const hydration = createIdentityHydration(dependencies, publish)
+    hydration.setAccount('old', false)
+    const older = hydration.load('old')
+    hydration.setAccount('auth-8', false)
+    expect(dependencies.cacheScanner).toHaveBeenCalledWith(null)
+    const latest = hydration.load('auth-8')
+    await hydration.load('old')
+    await latest
+    old.finish({ data: null, failed: true, status: 403 })
+    await older
+    expect(loadProfile).toHaveBeenCalledTimes(2)
+    expect(dependencies.cacheScanner).toHaveBeenLastCalledWith(scanner)
+    expect(publish).toHaveBeenLastCalledWith({ status: 'verified', profile, roles: ['Secretary'], scanner }, false)
+  })
+
+  it.each(['sign-out', 'session refresh', 'teardown'])('invalidates pending roles on %s', async (event) => {
+    const old = deferredQuery<string[]>()
+    const dependencies = services({ loadRoles: () => old.pending })
+    const publish = vi.fn()
+    const hydration = createIdentityHydration(dependencies, publish)
+    hydration.setAccount('auth-8', false)
+    const pending = hydration.load('auth-8')
+    await Promise.resolve()
+    if (event === 'teardown') { hydration.dispose() }
+    else if (event === 'sign-out') { hydration.setAccount(undefined, true) }
+    else { hydration.setAccount('auth-8', false) }
+    old.finish({ data: ['Secretary'], failed: false, status: 200 })
+    await pending
+    expect(dependencies.cacheScanner).not.toHaveBeenCalledWith(scanner)
+    expect(publish).toHaveBeenLastCalledWith(emptyIdentity, event !== 'sign-out')
   })
 })

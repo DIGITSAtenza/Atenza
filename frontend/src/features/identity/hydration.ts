@@ -31,44 +31,61 @@ export function isTemporaryIdentityFailure(status: number): boolean {
   return status === 0 || status === 408 || status === 429 || status >= 500
 }
 
-export function createIdentityResolver(services: IdentityHydrationServices) {
-  function unavailable(authUserId: string, status: number): IdentityState {
-    const temporary = isTemporaryIdentityFailure(status)
-    if (!temporary) { services.cacheScanner(null) }
-    return { ...emptyIdentity, status: 'unavailable', scanner: temporary ? services.getCachedScanner(authUserId) : null }
+export function createIdentityHydration(
+  services: IdentityHydrationServices,
+  publish: (identity: IdentityState, loading: boolean) => void,
+) {
+  let account: string | undefined
+  let generation = 0
+
+  function setAccount(id: string | undefined, signedOut: boolean) {
+    generation++
+    const previous = account
+    account = id
+    if (signedOut || (previous && previous !== id)) { services.cacheScanner(null) }
+    if (!id || previous !== id) { publish(emptyIdentity, Boolean(id)) }
   }
 
-  return async function resolveIdentity(authUserId: string): Promise<IdentityState> {
+  async function load(authUserId: string) {
+    // A retry from a previous session must not supersede the active request.
+    if (authUserId !== account) { return }
+    const request = ++generation
+    const current = () => request === generation && account === authUserId
+
+    function commit(identity: IdentityState, preserveCache = false) {
+      if (!current()) { return }
+      if (!preserveCache) { services.cacheScanner(identity.scanner) }
+      publish(identity, false)
+    }
+
+    function unavailable(status: number) {
+      const temporary = isTemporaryIdentityFailure(status)
+      const scanner = temporary ? services.getCachedScanner(authUserId) : null
+      commit({ ...emptyIdentity, status: 'unavailable', scanner }, temporary)
+    }
+
     try {
-      if (!services.isOnline()) { return unavailable(authUserId, 0) }
+      if (!services.isOnline()) { return unavailable(0) }
       const profileResult = await services.loadProfile(authUserId)
-      if (profileResult.failed) { return unavailable(authUserId, profileResult.status) }
-      if (!profileResult.data) {
-        services.cacheScanner(null)
-        return emptyIdentity
-      }
+      if (!current()) { return }
+      if (profileResult.failed) { return unavailable(profileResult.status) }
+      if (!profileResult.data) { return commit(emptyIdentity) }
 
       const roleResult = await services.loadRoles(profileResult.data)
-      if (roleResult.failed) { return unavailable(authUserId, roleResult.status) }
+      if (!current()) { return }
+      if (roleResult.failed) { return unavailable(roleResult.status) }
       const roles = roleResult.data ?? []
       const scanner = services.scannerFor(authUserId, profileResult.data, roles)
-      services.cacheScanner(scanner)
-      return { status: services.isOnline() ? 'verified' : 'offline', profile: profileResult.data, roles, scanner }
+      commit({ status: services.isOnline() ? 'verified' : 'offline', profile: profileResult.data, roles, scanner })
     } catch {
-      return unavailable(authUserId, 0)
+      if (current()) { unavailable(0) }
     }
   }
-}
 
-export function createIdentityRequestCoordinator(resolve: (authUserId: string) => Promise<IdentityState>) {
-  let generation = 0
-  return {
-    invalidate: () => { generation++ },
-    async load(authUserId: string): Promise<{ identity: IdentityState | null; stale: boolean }> {
-      const request = ++generation
-      const identity = await resolve(authUserId)
-      const stale = request !== generation
-      return { identity: stale ? null : identity, stale }
-    },
+  function dispose() {
+    generation++
+    account = undefined
   }
+
+  return { setAccount, load, dispose }
 }
