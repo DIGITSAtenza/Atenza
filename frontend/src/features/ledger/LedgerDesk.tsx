@@ -10,7 +10,7 @@ import { money, pendingFor, personName, roleLabel } from './format'
 import type { Transaction } from './format'
 import { LedgerReceipt } from './LedgerReceipt'
 import { ImportsSection, ReportsSection, TurnoverSection } from './ReportsAndTurnover'
-import { processLedgerForm } from './submit'
+import { confirmLedgerCommand, prepareLedgerCommand } from './commands'
 
 interface LedgerDeskProps {
   view: View
@@ -73,16 +73,12 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
   }
   const handleSubmit = (event: FormEvent<HTMLFormElement>, action: string) => {
     event.preventDefault()
-    void processLedgerForm({
-      form: new FormData(event.currentTarget),
-      action,
-      accounts,
-      account,
-      student,
-      period,
-      available,
-      dispatch,
-      fail,
+    void prepareLedgerCommand({
+      form: new FormData(event.currentTarget), action, accounts, account, student, period, available,
+    }).then((prepared) => {
+      confirmLedgerCommand(prepared, window.confirm, dispatch)
+    }).catch((error: unknown) => {
+      fail(error instanceof Error ? error.message : 'Unable to prepare this ledger action.')
     })
   }
 

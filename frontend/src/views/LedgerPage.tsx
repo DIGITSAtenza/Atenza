@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { createToken, isoNow, roleLabel } from '../features/ledger/format'
+import { createLedgerCommandFlow } from '../features/ledger/commands'
 import { LedgerDesk } from '../features/ledger/LedgerDesk'
 import { apiRequest } from '../lib/api'
 import { sampleBook } from '../lib/financeSample'
@@ -16,6 +17,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  const [submitCommands] = useState(() => createLedgerCommandFlow(createToken))
   const org = profile?.org_id
 
   useEffect(() => {
@@ -55,25 +57,19 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
     setStatus('')
     setBusy(true)
     try {
-      const request = createToken()
-      if (demo) {
-        const nextBook = structuredClone(sample)
-        commands.forEach((command, index) =>
-          post(nextBook, view.p.id, command, `${request}:${index + 1}`, isoNow()),
-        )
-        setSample(nextBook)
-        setView(project(nextBook, view.p.id))
-      } else {
-        if (!navigator.onLine) {
-          throw new Error('Reconnect and refresh before recording a payment.')
+      const next = await submitCommands(commands, view.revision, async (request, batch, revision) => {
+        if (demo) {
+          const nextBook = structuredClone(sample)
+          batch.forEach((command, index) => post(nextBook, view.p.id, command, `${request}:${index + 1}`, isoNow()))
+          setSample(nextBook)
+          return project(nextBook, view.p.id)
         }
-        setView(
-          await apiRequest<View>('/api/finance', {
-            method: 'POST',
-            body: JSON.stringify({ org, request, commands, revision: view.revision }),
-          }),
-        )
-      }
+        if (!navigator.onLine) { throw new Error('Reconnect and refresh before recording a payment.') }
+        return apiRequest<View>('/api/finance', {
+          method: 'POST', body: JSON.stringify({ org, request, commands: batch, revision }),
+        })
+      })
+      setView(next)
       setStatus(
         `Recorded ${commands.length} ${commands[0].action} ${commands.length === 1 ? 'entry' : 'entries'}. See Activity for details.`,
       )

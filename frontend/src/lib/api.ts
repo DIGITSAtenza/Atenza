@@ -1,4 +1,6 @@
 import { supabase } from './supabase'
+import { ApiRequestError } from './apiError'
+export { ApiRequestError } from './apiError'
 
 const rawBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim() ?? ''
 
@@ -45,7 +47,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       body && typeof body === 'object' && 'error' in body
         ? String((body as { error: unknown }).error)
         : `HTTP ${response.status}`
-    throw new Error(message)
+    throw new ApiRequestError(message, response.status)
   }
 
   return body as T
