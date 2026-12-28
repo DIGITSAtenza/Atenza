@@ -67,7 +67,7 @@ export function AttendanceCases({ event, completed }: {event:string; completed:b
             {pending && list.investigator && c.student !== profile?.student_id && <CaseAction {...props} action="recommend" />}
             {pending && c.canDecide && <>{completed && !changed && <CaseAction {...props} action="approve" />}<CaseAction {...props} action="reject" /></>}
             {c.canAppeal && <CaseAction {...props} action="appeal" remaining={3-c.files.length} />}
-            {c.canReconcile && <CaseAction {...props} action="reconciled" />}
+            {c.canReconcile && <Link className="btn" to={`/sanctions?event=${encodeURIComponent(event)}&student=${encodeURIComponent(c.student)}`}>Review sanction</Link>}
           </div>
         </article>
       })}

@@ -20,6 +20,7 @@ export interface Debt {
   legacy: boolean
   due?: string
   cancelled?: boolean
+  sanctionResolution?: 'waived' | 'refunded' | null
 }
 export interface Entry {
   proof?: string
@@ -103,6 +104,8 @@ export function rows(b: Book, student: string) {
           waived += e.cents
         }
       }
+      if (d.sanctionResolution === 'waived') { waived = d.cents }
+      if (d.sanctionResolution === 'refunded') { paid = 0 }
       const due = d.cancelled ? 0 : Math.max(0, d.cents - paid - waived)
       const blocked = log.some((e) => e.debt === d.id && openCase(b, e))
       return { ...d, paid, held, waived, dueCents: due, available: blocked ? 0 : Math.max(0, due - held) }
@@ -443,12 +446,17 @@ export function project(b: Book, actor: string) {
       },
     ]
   })
+  const sanctions = new Set(b.debts.filter(d => d.kind === 'sanction').map(d => d.id))
+  const privateEntries = new Set(b.log.filter(e =>
+    ['cash','reverse','refund'].includes(e.action) && e.parts.some(part => sanctions.has(part.debt))
+  ).map(e => e.id))
   const history = b.log.flatMap((e) => {
     if (!full && e.actor !== actor && e.student !== actor && e.target !== actor && e.action !== 'publish') {
       return []
     }
     const proofAllowed = isFinance || e.student === actor || (p.admin && e.action === 'appeal')
-    const detail = proofAllowed || e.actor === actor
+    const privateNote = privateEntries.has(e.id) || privateEntries.has(e.parent)
+    const detail = e.actor === actor || (proofAllowed && (!privateNote || (isFinance && e.student !== actor)))
     return [
       {
         ...e,

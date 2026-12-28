@@ -104,3 +104,15 @@ test('semester close is blocked while attendance holds remain open', () => {
   b.attendanceHolds = []
   expect(act(treasurer, { action: 'close', period, note: 'Closing term' }).action).toBe('close')
 })
+
+test('sanction payment remarks stay private and resolved charges leave no clearance balance', () => {
+  const { b, act } = fixture()
+  const entry = act(treasurer,{action:'cash',student,debt:'D13',cents:100,note:'Private reference'})
+  expect(project(b,student).history.find(item=>item.id===entry.id)?.note).toBe('')
+  expect(project(b,treasurer).history.find(item=>item.id===entry.id)?.note).toBe('Private reference')
+  const debt = b.debts.find(item=>item.id==='D13')
+  if (!debt) { throw new Error('Missing test charge') }
+  debt.sanctionResolution='refunded'
+  debt.cancelled=true
+  expect(rows(b,student).find(item=>item.id==='D13')).toMatchObject({paid:0,dueCents:0})
+})

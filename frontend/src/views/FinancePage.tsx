@@ -1,3 +1,4 @@
+import { useReviewRevision } from '../features/attendance-reviews/ReviewProvider'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -62,6 +63,7 @@ export default function FinancePage() {
 }
 
 function Finance({ org }: { org: number }) {
+  const revision = useReviewRevision('clearance')
   const [data, setData] = useState<Summary>()
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(true)
@@ -88,7 +90,7 @@ function Finance({ org }: { org: number }) {
     return () => {
       active = false
     }
-  }, [org])
+  }, [org, revision])
 
   const period =
     data?.periods.find((p) => p.id === selected) ??

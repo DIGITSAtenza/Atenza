@@ -1,3 +1,4 @@
+import { useReviewRevision, useReviews } from '../features/attendance-reviews/ReviewProvider'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -12,6 +13,8 @@ import './ledger.css'
 
 export default function LedgerPage({ demo = false }: { demo?: boolean }) {
   const { profile } = useAuth()
+  const reviews = useReviews()
+  const revision = useReviewRevision('clearance')
   const [sample, setSample] = useState(sampleBook)
   const [view, setView] = useState<View | undefined>(() => (demo ? project(sample, '9999004') : undefined))
   const [error, setError] = useState('')
@@ -41,7 +44,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
     return () => {
       active = false
     }
-  }, [org, demo])
+  }, [org, demo, revision])
 
   function switchTo(id: string) {
     setView(project(sample, id))
@@ -70,6 +73,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
         })
       })
       setView(next)
+      if (!demo) { reviews.financialChange('') }
       setStatus(
         `Recorded ${commands.length} ${commands[0].action} ${commands.length === 1 ? 'entry' : 'entries'}. See Activity for details.`,
       )
