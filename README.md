@@ -2,6 +2,8 @@
 
 **Open Atenza (production):** <https://digits-attendance.pages.dev/>
 
+**Open Atenza (staging):** <https://atenza-staging.pages.dev/> — integration environment with synthetic test data.
+
 Atenza helps students prove attendance at campus events and helps officers reconcile records when the connection fails. Students present an event QR code. Officers scan it on arrival and departure, then resolve outstanding uploads before assessing sanctions.
 
 **Joining the team? [Start here](docs/START_HERE.md)** · [Jairus — UI/UX](docs/team/JAIRUS.md) · [Jan — attendance](docs/team/JAN.md) · [JD — finance](docs/team/JD.md) · [All documentation](docs/README.md)
@@ -10,7 +12,7 @@ Atenza helps students prove attendance at campus events and helps officers recon
 |---|---|
 | [Production](https://digits-attendance.pages.dev/) | Official activities; real records. Never run development tests here. |
 | [Staging](https://atenza-staging.pages.dev/) | Integration tests with assigned synthetic accounts |
-| [Interactive redesign](https://atenza-staging.pages.dev/preview/) | Try phone and desktop layouts, themes and simulated roles |
+| [Campus feed preview](https://atenza-staging.pages.dev/preview/) | Try phone and desktop layouts, themes and simulated roles with synthetic data |
 | [Finance Test Desk](https://atenza-staging.pages.dev/finance/test) | Rehearse collection, verification and clearance; reload resets the example |
 | [Production API health](https://atenza-api.russelmarasigan6.workers.dev/health) | Verify the live production Worker API |
 | [Staging API health](https://atenza-api-test.russelmarasigan6.workers.dev/health) | Verify the live staging Worker API |
@@ -18,7 +20,7 @@ Atenza helps students prove attendance at campus events and helps officers recon
 
 ## What works today
 
-Production supports account linking, QR attendance, offline recovery, announcements, sanctions and reporting. The team is testing semester enrollment and finance on `staging`. The redesigned campus feed is a prototype. [Feature status](docs/FEATURES.md) distinguishes live features from experiments and [the roadmap](docs/ROADMAP.md) describes release prerequisites.
+Production supports account linking, QR attendance, offline recovery, announcements, sanctions and reporting. Signed-in Home uses the campus feed design; staging provides the same design in an interactive preview with synthetic data and simulated roles. The team is testing semester enrollment and finance on `staging`. [Feature status](docs/FEATURES.md) distinguishes live features from experiments and [the roadmap](docs/ROADMAP.md) describes release prerequisites.
 
 ### Design preview · synthetic data
 
