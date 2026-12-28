@@ -1,3 +1,4 @@
+import { isUpcomingEvent } from '../features/events/lifecycle'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarDays, MapPin, QrCode } from 'lucide-react'
@@ -9,7 +10,7 @@ import './campus-events.css'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
-import { saveEventStatus } from '../lib/eventStatus'
+import EventActions from '../features/events/EventActions'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
@@ -29,7 +30,6 @@ const SESSION_LABELS: Record<string, string> = {
   pm_out: 'PM out',
 }
 
-const STATUS_OPTIONS = ['upcoming', 'active', 'completed', 'cancelled']
 
 function summaryBadgeClass(overall: string | null) {
   const sc = (overall ?? '').toLowerCase()
@@ -45,15 +45,14 @@ export default function EventDetailPage() {
   const officer = canUseOfficerTools(profile, roles)
   const back = `/events${useLocation().search}`
   const [attempt, setAttempt] = useState(0)
+  const [conflict, setConflict] = useState<string>()
   const [loadError, setLoadError] = useState(false)
   const [event, setEvent] = useState<AttendanceEvent | null>(null)
   const [records, setRecords] = useState<AttendanceRecord[] | null>(null)
   const [summaries, setSummaries] = useState<AttendanceSummary[] | null>(null)
   const [users, setUsers] = useState<StudentInfo[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [savingStatus, setSavingStatus] = useState(false)
   const [savingMode, setSavingMode] = useState(false)
-  const [confirmedStatus, setConfirmedStatus] = useState('')
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
@@ -65,7 +64,6 @@ export default function EventDetailPage() {
     setSummaries(null)
     setUsers([])
     setError(null)
-    setConfirmedStatus('')
     void supabase
       .from('events')
       .select('*')
@@ -180,18 +178,6 @@ export default function EventDetailPage() {
     win.print()
   }
 
-  async function setStatus(status: string) {
-    if (!eventId || savingStatus) {return}
-    setSavingStatus(true)
-    setConfirmedStatus('')
-    setError(null)
-    const problem = await saveEventStatus(eventId, status)
-    setSavingStatus(false)
-    if (problem) {return setError(problem)}
-    setEvent(prev => prev?.event_id === eventId ? { ...prev, status } : prev)
-    setConfirmedStatus(`Server confirmed: ${eventId} is ${status}.`)
-  }
-
   async function changeMode(verify: boolean) {
     if (!eventId || !profile || !canEditStatus || savingMode) {return}
     setSavingMode(true)
@@ -226,6 +212,7 @@ export default function EventDetailPage() {
     <div className="campus-home campus-events">
       <Link to={back}><ArrowLeft /> Events</Link>
       {loadError && recovery}
+      {conflict && <p role="alert">{conflict}</p>}
       {error && <div className="flash-message flash-danger" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
 
       <section className="home-paper">
@@ -234,7 +221,7 @@ export default function EventDetailPage() {
           <p className="home-row home-meta"><MapPin />{event.venue || 'Venue to be confirmed'}</p>
           <div className="home-row">
             <span className={`status-badge status-${event.status ?? 'upcoming'}`}>{event.status ?? 'upcoming'}</span>
-            {event.event_date >= manilaDate() && !['completed', 'cancelled'].includes(event.status ?? '') &&
+            {isUpcomingEvent(event, manilaDate()) &&
               <Link className="btn btn-primary" to={`/my-qr?event_id=${encodeURIComponent(event.event_id)}`}><QrCode /> My ID</Link>}
           </div>
           {event.description && <p className="home-message">{event.description}</p>}
@@ -250,21 +237,11 @@ export default function EventDetailPage() {
             </select>
             <small>Ask active stations to refresh after a change. Unconfirmed scans cannot sync in verification mode.</small>
           </label>}
-          <div className="form-row" style={{ maxWidth: 320 }}>
-            <label htmlFor="event-status">Status</label>
-            <select
-              id="event-status"
-              value={event.status ?? 'upcoming'}
-              disabled={savingStatus}
-              onChange={(e) => void setStatus(e.target.value)}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-          <p role="status">{savingStatus ? 'Saving event status…' : confirmedStatus}</p>
-          <button type="button" className="btn btn-danger" onClick={() => void deleteEvent()} disabled={savingStatus || deleting}>
+          {profile && !deleting && <EventActions event={event} orgId={profile.org_id} onRefresh={message => {
+            setConflict(message)
+            setAttempt(n => n + 1)
+          }} />}
+          <button type="button" className="btn btn-danger" onClick={() => void deleteEvent()} disabled={deleting}>
             {deleting ? 'Deleting…' : 'Delete event'}
           </button>
         </details>
