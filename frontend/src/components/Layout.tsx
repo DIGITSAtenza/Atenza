@@ -19,7 +19,8 @@ import {
   Volume2, VolumeOff, Wallet, X,
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
-import { FeedContext, CampusSearch } from './FeedTools'
+import { CampusSearch } from '../features/campus-feed/CampusSearch'
+import { CampusFeedContext } from '../features/campus-feed/context'
 import Modal from './Modal'
 import { listPendingScans } from '../lib/offline'
 import { FINANCE_ENABLED } from '../lib/features'
@@ -550,7 +551,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="campus-workspace" data-wide={/^\/(admin|super-admin|analytics|archive|offline|officer|finance|sanctions|bulk-import)(\/|$)/.test(pathname)}>
         <aside className="campus-left" aria-label="Shortcuts">{rail}</aside>
         <main id="main" tabIndex={-1} className="campus-main">
-          <FeedContext.Provider value={{ orgName, digits, rightRail }}>{children}</FeedContext.Provider>
+          <CampusFeedContext.Provider value={{ orgName, digits, rightRail }}>{children}</CampusFeedContext.Provider>
         </main>
         {pathname === '/' ? <aside className="campus-right feed-rail" ref={setRightRail} aria-label="Campus updates" /> :
         <aside className="campus-right" aria-label="Organization updates">
