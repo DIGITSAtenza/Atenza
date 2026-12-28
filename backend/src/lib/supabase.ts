@@ -2,11 +2,13 @@ import type { AuthUser, Env } from '../env'
 
 export class SupabaseError extends Error {
   readonly status: number
+  readonly code?: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.name = 'SupabaseError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -14,29 +16,22 @@ function baseUrl(env: Env): string {
   return env.SUPABASE_URL.replace(/\/+$/, '')
 }
 
-interface SupabaseErrorBody {
-  message?: unknown
-  msg?: unknown
-  error_description?: unknown
-  error?: unknown
-  hint?: unknown
-}
-
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response): Promise<{ message: string; code?: string }> {
   try {
-    const data = await response.json<SupabaseErrorBody>()
+    const data = await response.json<{ message?: unknown; msg?: unknown; error_description?: unknown; error?: unknown; hint?: unknown; code?: unknown }>()
     const message =
       data.message ?? data.msg ?? data.error_description ?? data.error ?? data.hint
-    if (typeof message === 'string' && message) {
-      return message
+    const code = typeof data.code === 'string' ? data.code : undefined
+    if (message) {
+      return { message: String(message), code }
     }
-    if (typeof message === 'number' || typeof message === 'boolean') {
-      return String(message)
+    if (code) {
+      return { message: response.statusText || `HTTP ${response.status}`, code }
     }
   } catch {
     // Fall through to the status text.
   }
-  return response.statusText || `HTTP ${response.status}`
+  return { message: response.statusText || `HTTP ${response.status}` }
 }
 
 async function postRpc(
@@ -57,7 +52,8 @@ async function postRpc(
   })
 
   if (!response.ok) {
-    throw new SupabaseError(await readError(response), response.status)
+    const err = await readError(response)
+    throw new SupabaseError(err.message, response.status, err.code)
   }
   return response
 }
@@ -81,6 +77,34 @@ export async function rpcVoid(
   args: object = {},
 ): Promise<void> {
   await postRpc(env, token, fn, args)
+}
+
+/** PostgREST request executed with the caller's JWT so RLS applies. */
+export async function userRest<T>(
+  env: Env,
+  token: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('apikey', env.SUPABASE_ANON_KEY)
+  headers.set('Authorization', `Bearer ${token}`)
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json')
+  }
+  const response = await fetch(`${baseUrl(env)}${path}`, {
+    ...init,
+    headers,
+  })
+
+  if (!response.ok) {
+    const err = await readError(response)
+    throw new SupabaseError(err.message, response.status, err.code)
+  }
+  return await response.json<T>()
 }
 
 /** Resolve the Supabase Auth user behind a bearer token (null when invalid/expired). */
@@ -129,7 +153,8 @@ async function fetchServiceRest(
   const response = await fetch(`${baseUrl(env)}${path}`, { ...init, headers })
 
   if (!response.ok) {
-    throw new SupabaseError(await readError(response), response.status)
+    const err = await readError(response)
+    throw new SupabaseError(err.message, response.status, err.code)
   }
   return response
 }
@@ -206,7 +231,8 @@ export async function createAuthUser(
   })
 
   if (!response.ok) {
-    throw new SupabaseError(await readError(response), response.status)
+    const err = await readError(response)
+    throw new SupabaseError(err.message, response.status, err.code)
   }
 
   const data = await response.json<{ id?: string; user?: { id?: string } }>()
