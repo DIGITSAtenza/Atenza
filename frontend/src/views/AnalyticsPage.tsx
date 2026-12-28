@@ -5,7 +5,8 @@ import { canManageSanctions, canUseOfficerTools, FINANCE_ROLES, isRepresentative
 import { Link, useSearchParams } from 'react-router-dom'
 import SanctionAnalytics from './SanctionAnalytics'
 import { manilaDate } from '../lib/attendanceDate'
-import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import ReportStatus from '../features/reporting/ReportStatus'
+import { useReportExport } from '../features/reporting/useReportExport'
 import { tableWrap } from '../lib/ui'
 import { CalendarDays, CircleCheck, Clock3, Download, Printer, RefreshCw, ScanLine, TrendingUp } from 'lucide-react'
 
@@ -169,46 +170,7 @@ function AttendanceAnalytics() {
   const totalLate = (data?.events ?? []).reduce((a, e) => a + e.late, 0)
   const multiSession = sessionEvents.filter((e) => e.has_am_session && e.has_pm_session).length
 
-  function exportCsv() {
-    if (!officer || !data) {
-      return
-    }
-    const rows = [
-      ['Event', 'Event ID', 'Date', 'Scans', 'Present', 'Late'],
-      ...data.events.map((e) => [e.event_name, e.event_id, e.event_date, e.scans, e.present, e.late]),
-    ]
-    const csv = rows.map((r) => r.map((c) => csvCell(c)).join(',')).join('\n')
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `analytics-${manilaDate()}.csv`)
-  }
-
-  function exportPdf() {
-    if (!officer || !data) {
-      return
-    }
-    const win = window.open('', '_blank')
-    if (!win) {
-      setError('Allow pop-ups to open the printable report.')
-      return
-    }
-    const body = data.events
-      .map(
-        (e) =>
-          `<tr><td>${escapeHtml(e.event_name)}</td><td>${escapeHtml(e.event_id)}</td><td>${escapeHtml(e.event_date)}</td>` +
-          `<td>${e.scans}</td><td>${e.present}</td><td>${e.late}</td></tr>`
-      )
-      .join('')
-    win.document.write(`<!doctype html><html><head><title>DIGITS Analytics</title>
-      <style>body{font-family:system-ui,sans-serif;padding:24px;color:#1a1520}h1{color:#800020}
-      table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #d8cac0;padding:6px;text-align:left}
-      th{background:#800020;color:#ffd700}</style></head><body>
-      <h1>DIGITS Analytics Report</h1>
-      <p>Total scans: ${totalScans} • Present: ${totalPresent}</p>
-      <table><thead><tr><th>Event</th><th>ID</th><th>Date</th><th>Scans</th><th>Present</th><th>Late</th></tr></thead>
-      <tbody>${body || '<tr><td colspan="6">No events.</td></tr>'}</tbody></table>
-      </body></html>`)
-    win.document.close()
-    win.print()
-  }
+  const reports = useReportExport()
 
   if (representative || error?.includes('Class Representatives')) {
     return (
@@ -231,10 +193,10 @@ function AttendanceAnalytics() {
           </button>
           {officer && (
             <>
-              <button className="btn btn-primary" type="button" onClick={exportCsv} disabled={loading || !data.events.length}>
+              <button className="btn btn-primary" type="button" onClick={() => void reports.run({ kind: 'analytics', format: 'csv' })} disabled={loading || reports.busy}>
                 <Download aria-hidden="true" /> CSV
               </button>
-              <button className="btn btn-ghost" type="button" onClick={exportPdf} disabled={loading || !data.events.length}>
+              <button className="btn btn-ghost" type="button" onClick={() => void reports.run({ kind: 'analytics', format: 'pdf' })} disabled={loading || reports.busy}>
                 <Printer aria-hidden="true" /> PDF
               </button>
             </>
@@ -242,6 +204,7 @@ function AttendanceAnalytics() {
         </div>
       </section>
 
+      <ReportStatus report={reports} />
       {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
 
       {!data ? (

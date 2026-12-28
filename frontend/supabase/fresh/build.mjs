@@ -14,7 +14,7 @@ const files = [
   '027_finance_assessments.sql', '028_finance_ledger.sql', '029_station_verification.sql',
   '030_attendance_cases.sql', '031_review_clearance.sql', '032_attendance_stations.sql',
   '033_attendance_release_guards.sql', '034_non_digits_clearance.sql', '035_event_creation.sql', '036_event_lifecycle.sql',
-  '037_p0_access_hardening.sql', '038_p1_integrity_fixes.sql',
+  '037_p0_access_hardening.sql', '038_p1_integrity_fixes.sql', '039_attendance_reporting.sql',
 ]
 const sql = files.map(name => {
   const body = read(name === 'permissions.sql' ? name : '../migrations/' + name).replaceAll(/^(BEGIN|COMMIT);\s*$/gim, '')
