@@ -1,3 +1,5 @@
+import { verifyStations } from '../features/attendance-stations/stationScenarios'
+import m042 from '../../supabase/migrations/042_attendance_stations.sql?raw'
 import { verifyGeneration, verifyPayments } from '../features/sanctions/scenarios'
 import m041 from '../../supabase/migrations/041_sanctions.sql?raw'
 import { verifyReviews } from '../features/attendance-reviews/reviewScenarios'
@@ -47,7 +49,7 @@ import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-041 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-042 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -65,7 +67,7 @@ test('P1 migration chain 001-041 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042,
     ]) {
       await db.exec(sql)
     }
@@ -164,6 +166,7 @@ test('P1 migration chain 001-041 replays cleanly and fixes summaries, roles, san
       { org_id: 2, role: 'Secretary' },
     ])
 
+    await verifyStations(db,uidAdmin1,uidStudent,uidLate)
     await verifyGeneration(db,uidAdmin1,uidStudent)
 
     // P1-3: Sanctions use active memberships, exclude Org 1 officers only, and exempt Late.
