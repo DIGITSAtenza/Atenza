@@ -4,7 +4,8 @@ import { Archive, Download, FileText } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import EventActions from '../features/events/EventActions'
-import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import ReportStatus from '../features/reporting/ReportStatus'
+import { useReportExport } from '../features/reporting/useReportExport'
 import { tableWrap } from '../lib/ui'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
@@ -18,27 +19,6 @@ interface ArchivedEvent {
   has_pm_session: number | boolean | null
 }
 
-interface Row {
-  attendance_date: string | null
-  scan_time: string | null
-  student_name: string
-  section: string
-  session_type: string
-  status: string
-}
-
-async function fetchEventRows(eventId: string): Promise<Row[]> {
-  const { data, error } = await supabase
-    .from('attendance')
-    .select('attendance_date, scan_time, student_name, section, session_type, status')
-    .eq('event_id', eventId)
-    .order('student_name', { ascending: true })
-  if (error) {
-    throw new Error(error.message)
-  }
-  return (data ?? []) as Row[]
-}
-
 export default function ArchivePage() {
   const { profile, roles } = useAuth()
   const isOfficer = canUseOfficerTools(profile, roles)
@@ -49,7 +29,7 @@ export default function ArchivePage() {
   const [conflict, setConflict] = useState<string>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  const reports = useReportExport()
 
   useEffect(() => {
     if (!profile) {
@@ -78,64 +58,9 @@ export default function ArchivePage() {
     return () => { active = false }
   }, [profile, revision])
 
-  async function exportCsv(eventId: string) {
-    setBusy(`csv-${eventId}`)
-    setError(null)
-    try {
-      const rows = await fetchEventRows(eventId)
-      const header = ['Date', 'Timestamp', 'Name', 'Section', 'Session', 'Status']
-      const csv = [
-        header.join(','),
-        ...rows.map((row) =>
-          [row.attendance_date ?? '', row.scan_time ?? '', row.student_name, row.section, row.session_type, row.status]
-            .map((value) => csvCell(value))
-            .join(',')
-        ),
-      ].join('\n')
-      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `attendance-${eventId}.csv`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function exportPdf(eventId: string, eventName: string) {
-    setBusy(`pdf-${eventId}`)
-    setError(null)
-    try {
-      const rows = await fetchEventRows(eventId)
-      const win = window.open('', '_blank')
-      if (!win) {
-        throw new Error('Allow pop-ups to open the printable report.')
-      }
-      const body = rows
-        .map(
-          (row) =>
-            `<tr><td>${escapeHtml(row.attendance_date ?? '')}</td><td>${escapeHtml(row.scan_time ?? '')}</td>` +
-            `<td>${escapeHtml(row.student_name)}</td><td>${escapeHtml(row.section)}</td>` +
-            `<td>${escapeHtml(row.session_type)}</td><td>${escapeHtml(row.status)}</td></tr>`
-        )
-        .join('')
-      win.document.write(`<!doctype html><html><head><title>${escapeHtml(eventName)}</title>
-        <style>body{font-family:system-ui,sans-serif;padding:24px;color:#1a1520}h1{color:#800020}
-        table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #d8cac0;padding:6px;text-align:left}
-        th{background:#800020;color:#ffd700}</style></head><body>
-        <h1>DIGITS Attendance — ${escapeHtml(eventName)}</h1>
-        <table><thead><tr><th>Date</th><th>Timestamp</th><th>Name</th><th>Section</th><th>Session</th><th>Status</th></tr></thead>
-        <tbody>${body || '<tr><td colspan="6">No attendance rows.</td></tr>'}</tbody></table>
-        </body></html>`)
-      win.document.close()
-      win.print()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
   return (
     <div className="campus-task campus-management">
+      <ReportStatus report={reports} />
       <section className="task-heading">
         <div>
           <h1>Archive</h1>
@@ -188,22 +113,24 @@ export default function ArchivePage() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-ghost"
-                          disabled={busy === `csv-${e.event_id}`}
-                          onClick={() => { void exportCsv(e.event_id) }}
-                        >
-                          <Download size={15} aria-hidden="true" /> Excel
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-ghost"
-                          disabled={busy === `pdf-${e.event_id}`}
-                          onClick={() => { void exportPdf(e.event_id, e.event_name) }}
-                        >
-                          <FileText size={15} aria-hidden="true" /> PDF
-                        </button>
+                        {isOfficer && <>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            disabled={reports.busy}
+                            onClick={() => void reports.run({ kind: 'attendance', format: 'csv', eventId: e.event_id })}
+                          >
+                            <Download size={15} aria-hidden="true" /> CSV
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            disabled={reports.busy}
+                            onClick={() => void reports.run({ kind: 'attendance', format: 'pdf', eventId: e.event_id })}
+                          >
+                            <FileText size={15} aria-hidden="true" /> PDF
+                          </button>
+                        </>}
                         {canManageEvents && profile && (
                           <EventActions event={e} orgId={profile.org_id} onRefresh={message => {
                             setConflict(message)

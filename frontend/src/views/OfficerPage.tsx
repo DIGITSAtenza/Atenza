@@ -9,19 +9,14 @@ import { isUpcomingEvent } from '../features/events/lifecycle'
 import { loadManagementEvents } from '../features/events/management'
 import type { ManagementEvent } from '../features/events/management'
 import { manilaDate } from '../lib/attendanceDate'
-import { CalendarDays, ChartNoAxesCombined, Check, CircleCheck, Download, Lock, Megaphone, Plus, ScanLine, Settings, ShieldCheck, Users } from 'lucide-react'
+import { CalendarDays, ChartNoAxesCombined, Check, CircleCheck, Lock, Megaphone, Plus, ScanLine, Settings, ShieldCheck, Users } from 'lucide-react'
 import { FINANCE_ENABLED } from '../lib/features'
-import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import ReportStatus from '../features/reporting/ReportStatus'
+import { useReportExport } from '../features/reporting/useReportExport'
 import { tableWrap } from '../lib/ui'
 import { canAccessAdminPanel, canCreateEvents, managementRedirect } from '../lib/types'
-import type { AttendanceRecord } from '../lib/types'
-
-interface SavedReport {
-  id: number
-  filename: string
-  event_id: string | null
-  created_at: string | null
-}
+import { recentReports, regenerate } from '../features/reporting/history'
+import type { SavedReport } from '../features/reporting/history'
 
 /** Port of `templates/officer_dashboard.html`. */
 export default function OfficerPage() {
@@ -32,51 +27,31 @@ export default function OfficerPage() {
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [reportEvent, setReportEvent] = useState('')
-  const [exporting, setExporting] = useState(false)
-
   const fullAccess = canAccessAdminPanel(profile, roles)
   const canCreate = canCreateEvents(profile, roles)
   const redirect = managementRedirect(profile, roles)
 
-async function downloadReport(report: SavedReport) {
-    const { data, error } = await supabase
-      .from('report_exports')
-      .select('filename, mime_type, content')
-      .eq('id', report.id)
-      .maybeSingle()
-    if (error || !data) {
-      setFlash({ kind: 'err', text: error?.message ?? 'Report not found' })
-      return
-    }
-    const raw = typeof data.content === 'string' ? data.content : null
-    if (!raw) {
-      setFlash({ kind: 'err', text: 'This report has no stored content.' })
-      return
-    }
-    // PostgREST returns bytea as `\x…` hex; fall back to base64 for older rows.
-    let bytes: Uint8Array
-    if (raw.startsWith(String.raw`\x`)) {
-      const hex = raw.slice(2)
-      bytes = new Uint8Array(hex.length / 2)
-      for (let i = 0; i < bytes.length; i += 1) {
-        bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
-      }
-    } else {
-      const bin = atob(raw)
-      bytes = new Uint8Array(bin.length)
-      for (let i = 0; i < bin.length; i += 1) {
-        bytes[i] = bin.charCodeAt(i)
-      }
-    }
-    downloadBlob(
-      new Blob([bytes.buffer as ArrayBuffer], { type: data.mime_type || 'application/octet-stream' }),
-      data.filename || `report-${report.id}`,
-    )
-    setFlash({ kind: 'ok', text: `${data.filename} downloaded.` })
-  }
-
+  const reports = useReportExport(() => { void load() })
+  const [moreHistory, setMoreHistory] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(false)
   const request = useRef(0)
   const orgId = profile?.org_id
+  async function olderReports() {
+    const last = savedReports.at(-1)
+    if (!orgId || !last || loadingHistory) { return }
+    const current = request.current
+    setLoadingHistory(true)
+    const { data, error } = await recentReports(orgId, last.id)
+    if (current !== request.current) { return }
+    setLoadingHistory(false)
+    if (error) {
+      setFlash({kind: 'err', text: 'Could not load older exports. Try again.'})
+      return
+    }
+    setSavedReports(previous => [...previous, ...data])
+    setMoreHistory(data.length === 10)
+  }
+
   async function load() {
     if (!orgId) { return }
     const current = ++request.current
@@ -86,16 +61,22 @@ async function downloadReport(report: SavedReport) {
         .from('attendance')
         .select('id', { count: 'exact', head: true })
         .eq('attendance_date', manilaDate()),
-      supabase.from('report_exports').select('*').order('created_at', { ascending: false }).limit(10),
+      recentReports(orgId),
     ])
     if (current !== request.current) { return }
     if (eventsRes.error) {setFlash({ kind: 'err', text: eventsRes.error.message })}
     else {setEvents(eventsRes.data)}
     setTodayAttendance(todayRes.count ?? 0)
+    if (reportsRes.error) { setFlash({ kind: 'err', text: 'Could not load export history.' }) }
+    setLoadingHistory(false)
+    setMoreHistory(reportsRes.data?.length === 10)
     setSavedReports((reportsRes.data ?? []) as SavedReport[])
   }
 
   useEffect(() => {
+    setReportEvent('')
+    setSavedReports([])
+    setMoreHistory(false)
     if (!redirect) {
       void load()
     }
@@ -108,85 +89,6 @@ async function downloadReport(report: SavedReport) {
       setTimeout(resolve, 2600)
     })
     setFlash((current) => (current?.text === text ? null : current))
-  }
-
-  async function fetchRows(eventId?: string) {
-    let query = supabase
-      .from('attendance')
-      .select('*')
-      .order('student_name', { ascending: true })
-      .limit(5000)
-    if (eventId) {query = query.eq('event_id', eventId)}
-    const { data, error } = await query
-    if (error) {throw new Error(error.message)}
-    const names = new Map(events?.map(row => [row.event_id, row.event_name]))
-    return ((data ?? []) as AttendanceRecord[]).map((row) => ({
-      ...row,
-      event_name: names.get(row.event_id) ?? row.event_id,
-    }))
-  }
-
-  async function exportCsv(eventId?: string) {
-    setExporting(true)
-    try {
-      const rows = await fetchRows(eventId)
-      const header = ['Date', 'Timestamp', 'Name', 'Section', 'Event', 'Session', 'Status']
-      const csv = [
-        header.join(','),
-        ...rows.map((row) =>
-          [
-            row.attendance_date ?? '',
-            row.scan_time ?? '',
-            row.student_name,
-            row.section,
-            row.event_name,
-            row.session_type,
-            row.status,
-          ]
-            .map((value) => csvCell(value))
-            .join(',')
-        ),
-      ].join('\n')
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-      downloadBlob(blob, `attendance-${eventId || 'all'}-${new Date().toISOString().slice(0, 10)}.csv`)
-      await flashMsg('ok', `Exported ${rows.length} attendance row(s).`)
-    } catch (error) {
-      await flashMsg('err', error instanceof Error ? error.message : String(error))
-    } finally {
-      setExporting(false)
-    }
-  }
-
-  async function exportPdf(eventId?: string) {
-    setExporting(true)
-    try {
-      const rows = await fetchRows(eventId)
-      const win = window.open('', '_blank')
-      if (!win) {throw new Error('Allow pop-ups to open the printable report.')}
-      const body = rows
-        .map(
-          (row) =>
-            `<tr><td>${escapeHtml(row.attendance_date ?? '')}</td><td>${escapeHtml(row.scan_time ?? '')}</td>` +
-            `<td>${escapeHtml(row.student_name)}</td><td>${escapeHtml(row.section)}</td>` +
-            `<td>${escapeHtml(row.event_name)}</td><td>${escapeHtml(row.session_type)}</td>` +
-            `<td>${escapeHtml(row.status)}</td></tr>`
-        )
-        .join('')
-      win.document.write(`<!doctype html><html><head><title>Attendance report</title>
-        <style>body{font-family:system-ui,sans-serif;padding:24px;color:#1a1520}h1{color:#800020}
-        table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #d8cac0;padding:6px;text-align:left}
-        th{background:#800020;color:#ffd700}</style></head><body>
-        <h1>DIGITS Attendance Report ${eventId ? `— ${escapeHtml(eventId)}` : ''}</h1>
-        <table><thead><tr><th>Date</th><th>Timestamp</th><th>Name</th><th>Section</th><th>Event</th><th>Session</th><th>Status</th></tr></thead>
-        <tbody>${body || '<tr><td colspan="7">No attendance rows.</td></tr>'}</tbody></table>
-        </body></html>`)
-      win.document.close()
-      win.print()
-    } catch (error) {
-      await flashMsg('err', error instanceof Error ? error.message : String(error))
-    } finally {
-      setExporting(false)
-    }
   }
 
   const today = manilaDate()
@@ -358,18 +260,12 @@ async function downloadReport(report: SavedReport) {
         )}
       </section>
 
-      <section className="events-section" aria-label="Reports and sync">
+      <section className="events-section" aria-label="Attendance reports">
         <div className="section-header">
-          <h2>Reports &amp; cloud sync</h2>
-          <span className="small muted">Excel (surname A-Z) • PDF • Sheets</span>
+          <h2>Attendance reports</h2>
+          <span className="small muted">CSV and print</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <button type="button" className="btn btn-sm btn-primary" disabled={exporting} onClick={() => { void exportCsv() }}>
-            <Download size={15} aria-hidden="true" /> Excel (All)
-          </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportPdf() }}>
-            <Download size={15} aria-hidden="true" /> PDF (All)
-          </button>
           <Link to="/analytics" className="btn btn-sm btn-ghost">Analytics</Link>
         </div>
         <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -387,35 +283,38 @@ async function downloadReport(report: SavedReport) {
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportCsv(reportEvent || undefined) }}>
-            Export Event Excel
+          <button type="button" className="btn btn-sm btn-ghost" disabled={reports.busy} onClick={() => void reports.run({ kind: 'attendance', format: 'csv', eventId: reportEvent || undefined })}>
+            Export CSV
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={exporting} onClick={() => { void exportPdf(reportEvent || undefined) }}>
-            Export Event PDF
+          <button type="button" className="btn btn-sm btn-ghost" disabled={reports.busy} onClick={() => void reports.run({ kind: 'attendance', format: 'pdf', eventId: reportEvent || undefined })}>
+            Print / PDF
           </button>
         </div>
         <p className="small muted" style={{ marginTop: 8 }}>
-          Excel: <strong>Date, Timestamp, Name, Section</strong> + Event/Session/Status — surname A-Z.
+          Records are sorted by name. Timestamps use Philippine time.
         </p>
-        <div id="savedReports" className={`table-responsive ${tableWrap}`} role="region" aria-label="Saved reports" tabIndex={0} style={{ marginTop: 14 }}>
+        <ReportStatus report={reports} />
+        <p className="small muted">Regenerated reports use current data. Older files download as originally saved.</p>
+        <div id="savedReports" className={`table-responsive ${tableWrap}`} role="region" aria-label="Export history" tabIndex={0} style={{ marginTop: 14 }}>
           <table className="admin-table" style={{ width: '100%', minWidth: 520 }}>
             <thead>
-              <tr><th>Saved report</th><th>Event</th><th>Created</th><th /></tr>
+              <tr><th>Recent export</th><th>Event</th><th>Created</th><th /></tr>
             </thead>
             <tbody>
               {savedReports.length ? (
                 savedReports.map((report) => (
                   <tr key={report.id}>
-                    <td>{report.filename}</td>
-                    <td>{report.event_id || 'All events'}</td>
+                    <td>{report.filename} {report.record_count !== null && ('(' + report.record_count + ' records)')}</td>
+                    <td>{report.event_id || (['event','summary'].includes(report.report_kind ?? '') ? 'Deleted event' : 'All events')}</td>
                     <td>{report.created_at}</td>
                     <td>
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
-                        onClick={() => { void downloadReport(report) }}
+                        disabled={reports.busy || Boolean(report.report_kind && !regenerate(report))}
+                        onClick={() => void reports.run(regenerate(report) ?? report)}
                       >
-                        Download
+                        {report.report_kind ? 'Regenerate' : 'Download'}
                       </button>
                     </td>
                   </tr>
@@ -426,6 +325,8 @@ async function downloadReport(report: SavedReport) {
             </tbody>
           </table>
         </div>
+        {moreHistory && <button type="button" className="btn btn-sm" disabled={loadingHistory}
+          onClick={() => void olderReports()}>{loadingHistory ? 'Loading...' : 'Show older exports'}</button>}
       </section>
 
       <section className="access-info" aria-label="Access level">
