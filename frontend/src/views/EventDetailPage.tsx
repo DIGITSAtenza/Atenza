@@ -12,7 +12,8 @@ import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import EventActions from '../features/events/EventActions'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
-import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
+import ReportStatus from '../features/reporting/ReportStatus'
+import { useReportExport } from '../features/reporting/useReportExport'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
@@ -128,56 +129,7 @@ export default function EventDetailPage() {
     return u ? `${u.last_name}, ${u.first_name}` : 'unknown'
   }
 
-  function exportCsv() {
-    if (!summaries) {return}
-    const rows = [
-      ['Student ID', 'Name', 'Section', 'AM', 'AM in', 'AM out', 'PM', 'PM in', 'PM out', 'Overall'],
-      ...summaries.map((s) => [
-        s.student_id,
-        nameOf(s.student_id),
-        userByStudentId.get(s.student_id)?.section ?? '',
-        s.am_status ?? '',
-        s.am_time_in ?? '',
-        s.am_time_out ?? '',
-        s.pm_status ?? '',
-        s.pm_time_in ?? '',
-        s.pm_time_out ?? '',
-        s.overall_status ?? '',
-      ]),
-    ]
-    const csv = rows.map((r) => r.map((c) => csvCell(c)).join(',')).join('\n')
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${eventId}_attendance.csv`)
-  }
-
-  function exportPdf() {
-    if (!summaries) {return}
-    const win = window.open('', '_blank')
-    if (!win) {
-      setError('Allow pop-ups to open the printable report.')
-      return
-    }
-    const body = summaries
-      .map(
-        (s) =>
-          `<tr><td>${escapeHtml(s.student_id)}</td><td>${escapeHtml(nameOf(s.student_id))}</td>` +
-          `<td>${escapeHtml(userByStudentId.get(s.student_id)?.section ?? '')}</td>` +
-          `<td>${escapeHtml(s.am_status ?? '')}</td><td>${escapeHtml(s.pm_status ?? '')}</td>` +
-          `<td>${escapeHtml(s.overall_status ?? '')}</td></tr>`
-      )
-      .join('')
-    win.document.write(`<!doctype html><html><head><title>${escapeHtml(event?.event_name ?? eventId ?? '')}</title>
-      <style>body{font-family:system-ui,sans-serif;padding:24px;color:#1a1520}h1{color:#800020}
-      table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #d8cac0;padding:6px;text-align:left}
-      th{background:#800020;color:#ffd700}</style></head><body>
-      <h1>DIGITS Attendance — ${escapeHtml(event?.event_name ?? '')}</h1>
-      <p>${escapeHtml(eventId ?? '')} • ${escapeHtml(event?.event_date ?? '')}</p>
-      <table><thead><tr><th>Student ID</th><th>Name</th><th>Section</th><th>AM</th><th>PM</th><th>Overall</th></tr></thead>
-      <tbody>${body || '<tr><td colspan="6">No attendance rows.</td></tr>'}</tbody></table>
-      </body></html>`)
-    win.document.close()
-    win.print()
-  }
-
+  const reports = useReportExport()
   async function changeMode(verify: boolean) {
     if (!eventId || !profile || !canEditStatus || savingMode) {return}
     setSavingMode(true)
@@ -290,9 +242,10 @@ export default function EventDetailPage() {
           <h2>{officer ? 'Attendance summary' : 'My attendance'}</h2>
           {officer && summaries && <span className="badge badge-muted">{summaries.length} students</span>}
         </div>
+        <ReportStatus report={reports} />
         {officer && <div className="header-actions">
-          <button type="button" className="btn" onClick={exportCsv} disabled={!summaries?.length}>Export CSV</button>
-          <button type="button" className="btn" onClick={exportPdf} disabled={!summaries?.length}>Print / PDF</button>
+          <button type="button" className="btn" onClick={() => void reports.run({ kind: 'summary', format: 'csv', eventId })} disabled={reports.busy || !eventId}>Export CSV</button>
+          <button type="button" className="btn" onClick={() => void reports.run({ kind: 'summary', format: 'pdf', eventId })} disabled={reports.busy || !eventId}>Print / PDF</button>
         </div>}
         {summaries === null ? loadError ? null : (
           <p className="small muted">Loading…</p>

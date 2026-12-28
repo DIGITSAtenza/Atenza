@@ -39,10 +39,11 @@ import m034 from '../../supabase/migrations/034_non_digits_clearance.sql?raw'
 import m035 from '../../supabase/migrations/035_event_creation.sql?raw'
 import m036 from '../../supabase/migrations/036_event_lifecycle.sql?raw'
 import m037 from '../../supabase/migrations/037_p0_access_hardening.sql?raw'
+import m039 from '../../supabase/migrations/039_attendance_reporting.sql?raw'
 import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-038 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-039 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -60,7 +61,7 @@ test('P1 migration chain 001-038 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039,
     ]) {
       await db.exec(sql)
     }
@@ -107,6 +108,28 @@ test('P1 migration chain 001-038 replays cleanly and fixes summaries, roles, san
       select public.update_attendance_summary('2026002', 'EVT-FULL');
       select public.update_attendance_summary('2026003', 'EVT-FULL');
     `)
+
+    await db.exec(`set role authenticated; set test.uid = '${uidAdmin1}';`)
+    const page = await db.query<{report: {expected: number}}>("select public.attendance_report_page(1,1,'attendance','EVT-FULL',0,null) as report")
+    expect(page.rows[0].report.expected).toBe(8)
+    const totals = await db.query("select public.attendance_report_page(1,1,'summary','EVT-FULL',0,null)->>'expected' as students, public.attendance_report_page(1,1,'analytics',null,0,null)->>'expected' as events")
+    expect(totals.rows).toEqual([{students: '3', events: '2'}])
+    await db.exec("select public.record_attendance_export(1,1,'attendance','EVT-FULL','csv','test.csv',8,100)")
+    expect((await db.query('select report_kind, content from report_exports')).rows).toEqual([{ report_kind: 'event', content: null }])
+    await expect(db.exec("select public.attendance_report_page(2,1,'analytics',null,0,null)")).rejects.toThrow(/access required/)
+    await db.exec(`set test.uid = '${uidStudent}';`)
+    await expect(db.exec("select public.attendance_report_page(1,3,'summary','EVT-FULL',0,null)")).rejects.toThrow(/access required/)
+    expect((await db.query('select * from report_exports')).rows).toHaveLength(0)
+    await db.exec('reset role')
+
+    await db.exec(`
+      insert into public.officer_roles(user_id,org_id,role) values(3,1,'Year Representative');
+      set role authenticated;
+    `)
+    await expect(db.exec("select public.attendance_report_page(1,3,'analytics',null,0,null)")).rejects.toThrow(/access required/)
+    await db.exec("reset role; update public.officer_roles set role='Secretary' where user_id=3; set role authenticated")
+    expect((await db.query('select id from report_exports')).rows).toHaveLength(1)
+    await db.exec("reset role; delete from public.officer_roles where user_id=3")
 
     // P1-1: Full-day summary classifications.
     const summaries = (
