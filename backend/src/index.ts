@@ -17,7 +17,6 @@ import {
   rpc,
   rpcVoid,
   serviceRest,
-  serviceRestVoid,
   SupabaseError,
   userRest,
 } from './lib/supabase'
@@ -44,6 +43,7 @@ interface BatchScanBody {
 }
 
 interface CreateOrgAdminBody {
+  request?: unknown
   first_name?: unknown
   last_name?: unknown
   middle_initial?: unknown
@@ -154,21 +154,6 @@ function toScanRequest(raw: unknown): ScanRequest | null {
 }
 
 /** Next free ADMINnnn login id (ADMIN001 is the seeded DIGITS admin). */
-async function nextAdminLogin(env: AppEnv['Bindings']): Promise<string> {
-  const rows = await serviceRest<{ student_id?: string }[]>(
-    env,
-    '/rest/v1/users?student_id=like.ADMIN*&select=student_id',
-  )
-  let max = 0
-  for (const row of rows) {
-    const match = /^ADMIN(\d+)$/i.exec(row.student_id ?? '')
-    if (match) {
-      max = Math.max(max, Number(match[1]))
-    }
-  }
-  return `ADMIN${String(Math.max(max + 1, 1)).padStart(3, '0')}`
-}
-
 function mapFinanceError(error: SupabaseError): { status: 400 | 403 | 409; message: string } {
   if (/ledger changed/i.test(error.message)) {
     return { status: 409, message: 'Records changed. Refresh before submitting.' }
@@ -530,89 +515,32 @@ export function createApp() {
       return c.json({ error: 'Invalid email address' }, 400)
     }
 
-    const orgs = await serviceRest<{ id: number }[]>(
-      c.env,
-      `/rest/v1/organizations?id=eq.${orgId}&select=id`,
-    )
-    if (!orgs[0]) {
-      return c.json({ error: 'Organization not found' }, 404)
+    const request = str(body.request)
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(request)) {
+      return c.json({ error: 'A valid request ID is required' }, 400)
     }
-
-    let studentId = await nextAdminLogin(c.env)
-    const email = rawEmail || `${studentId.toLowerCase()}@digits.edu.ph`
-
-    let authUserId: string
-    try {
-      authUserId = await createAuthUser(c.env, { email, password })
-    } catch (error) {
-      if (error instanceof SupabaseError) {
-        return c.json({ error: `Auth creation failed: ${error.message}` }, 400)
-      }
-      throw error
-    }
-
-    try {
-      let userId: number | undefined
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        try {
-          const rows = await serviceRest<{ id: number }[]>(c.env, '/rest/v1/users', {
-            method: 'POST',
-            headers: { Prefer: 'return=representation' },
-            body: JSON.stringify({
-              student_id: studentId,
-              last_name: lastName,
-              first_name: firstName,
-              middle_initial: middleInitial || null,
-              section: 'N/A',
-              year_level: 'N/A',
-              gender: 'N/A',
-              email,
-              is_verified: 1,
-              is_active: 1,
-              is_admin: 1,
-              auth_user_id: authUserId,
-              org_id: orgId,
-            }),
-          })
-          userId = rows[0]?.id
-          break
-        } catch (error) {
-          const collision =
-            error instanceof SupabaseError &&
-            (error.code === '23505' || /student_id/i.test(error.message))
-          if (collision && attempt < 2) {
-            studentId = await nextAdminLogin(c.env)
-            continue
-          }
-          throw error
-        }
-      }
-
-      if (!userId) { throw new SupabaseError('User insert returned no id', 502) }
-
-      // The users AFTER INSERT trigger creates the membership from is_admin;
-      // upsert here so a pre-existing membership is promoted safely.
-      await serviceRestVoid(c.env, '/rest/v1/memberships?on_conflict=user_id,org_id', {
-        method: 'POST',
-        headers: {
-          Prefer: 'resolution=merge-duplicates,return=minimal',
-        },
+    const reserve = () => serviceRest<{student_id:string;email:string;user_id:number|null}>(
+      c.env, '/rest/v1/rpc/reserve_org_admin', {
+        method:'POST',
         body: JSON.stringify({
-          user_id: userId,
-          org_id: orgId,
-          is_admin: true,
-          status: 'active',
+          p_auth:c.get('authUser').id, p_org:orgId, p_request:request,
+          p_person:{first:firstName,last:lastName,middle:middleInitial,email:rawEmail},
         }),
       })
-
-      return c.json({ ok: true, student_id: studentId, user_id: userId, email })
-    } catch (error) {
-      // Roll back the Auth identity so a failed profile insert cannot orphan it.
-      await deleteAuthUser(c.env, authUserId)
-      if (error instanceof SupabaseError) {
-        return c.json({ error: `Profile creation failed: ${error.message}` }, 400)
+    try {
+      let result = await reserve()
+      if (!result.user_id) {
+        try {
+          await createAuthUser(c.env, {email:result.email,password,adminRequest:request})
+        } catch {
+          // Auth may have committed before its response was lost. Read the durable outcome.
+        }
+        result = await reserve()
       }
-      throw error
+      if (result.user_id) { return c.json({ok:true,...result}) }
+      return c.json({error:'Provisioning incomplete. Retry with the same details or cancel the pending request.'},409)
+    } catch {
+      return c.json({error:'Cannot confirm provisioning. Refresh and check organization access and pending requests.'},409)
     }
   })
 

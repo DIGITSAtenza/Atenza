@@ -1,49 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Building2, Lock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { tableWrap } from '../lib/ui'
 import { isSuperAdmin } from '../lib/types'
-import { supabase } from '../lib/supabase'
-
-interface Org {
-  id: number
-  name: string
-  slug: string
-  is_active: boolean
-  members: number
-  events: number
-}
+import { useOrganizations } from '../features/organizations/administration'
 
 export default function SuperAdminPage() {
   const { profile } = useAuth()
   const superAdmin = isSuperAdmin(profile)
-
-  const [orgs, setOrgs] = useState<Org[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const [name, setName] = useState('')
-  const [slug, setSlug] = useState('')
-
-  const loadOrgs = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    const { data, error: e } = await supabase.rpc('list_organizations')
-    if (e) {
-      setError(e.message)
-    } else {
-      setOrgs((data ?? []) as Org[])
-    }
-    setLoading(false)
-  }, [])
-
-  useEffect(() => {
-    if (superAdmin) {
-      void loadOrgs()
-    }
-  }, [superAdmin, loadOrgs])
 
   if (!superAdmin) {
     return (
@@ -58,41 +23,17 @@ export default function SuperAdminPage() {
     )
   }
 
-  async function createOrg(e: React.FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.rpc('create_organization', {
-      p_name: name,
-      p_slug: slug || null,
-    })
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice('Organization created.')
-      setName('')
-      setSlug('')
-      await loadOrgs()
-    }
-  }
+  return <OrganizationList key={profile?.id} />
+}
 
-  async function toggleActive(o: Org) {
-    const action = o.is_active ? 'Deactivate' : 'Activate'
-    if (!window.confirm(`${action} organization "${o.name}" (${o.slug})?`)) {
-      return
-    }
-    setError(null)
-    setNotice(null)
-    const { error: err } = await supabase.rpc('set_organization_active', {
-      p_org_id: o.id,
-      p_active: !o.is_active,
-    })
-    if (err) {
-      setError(err.message)
-    } else {
-      setNotice(`${o.name} ${o.is_active ? 'deactivated' : 'activated'}.`)
-      await loadOrgs()
-    }
+function OrganizationList() {
+  const {orgs,loading,disabled,feedback,toggleActive,create}=useOrganizations(null)
+  const [name, setName] = useState('')
+  const [slug, setSlug] = useState('')
+
+  function createOrg(e:React.FormEvent) {
+    e.preventDefault()
+    void create(name,slug,()=>{setName('');setSlug('')})
   }
 
   return (
@@ -107,8 +48,7 @@ export default function SuperAdminPage() {
         </div>
       </section>
 
-      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
-      {notice && <div className="flash-message flash-success" role="status" aria-live="polite">{notice}</div>}
+      {feedback}
 
       <section className="task-paper">
         <div className="section-header">
@@ -136,7 +76,7 @@ export default function SuperAdminPage() {
               onChange={(e) => setSlug(e.target.value)}
             />
           </div>
-          <button className="btn btn-primary" type="submit">Create Organization</button>
+          <button className="btn btn-primary" type="submit" disabled={disabled}>Create Organization</button>
         </form>
       </section>
 
@@ -160,7 +100,7 @@ export default function SuperAdminPage() {
                   <th>ID</th>
                   <th>Name</th>
                   <th>Slug</th>
-                  <th>Members</th>
+                  <th>Active members</th><th>Administrators</th>
                   <th>Events</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -173,6 +113,7 @@ export default function SuperAdminPage() {
                     <td><strong>{o.name}</strong></td>
                     <td><code>{o.slug}</code></td>
                     <td>{o.members}</td>
+                    <td>{o.admins || 'None assigned'}{o.pending.length>0 && <div>{o.pending.length} incomplete</div>}</td>
                     <td>{o.events}</td>
                     <td>
                       {o.is_active ? (
@@ -184,7 +125,7 @@ export default function SuperAdminPage() {
                     <td>
                       <div className="action-buttons">
                         <Link to={`/super-admin/org/${o.id}`} className="btn btn-sm btn-primary">Manage</Link>
-                        <button className="btn btn-sm btn-ghost" type="button" onClick={() => { void toggleActive(o) }}>
+                        <button className="btn btn-sm btn-ghost" type="button" disabled={disabled} onClick={() => toggleActive(o)}>
                           {o.is_active ? 'Deactivate' : 'Activate'}
                         </button>
                       </div>
