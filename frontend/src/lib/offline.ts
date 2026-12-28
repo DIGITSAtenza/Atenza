@@ -36,7 +36,7 @@ export async function readLegacyScans(org: number): Promise<LegacyScan[]> {
     const request = indexedDB.open('digits-offline')
     request.onupgradeneeded = () => {
       // Don't create an empty legacy database on new devices.
-      request.transaction!.abort()
+      reqTransactionAbort(request.transaction)
       resolve([])
     }
     request.onerror = () => reject(request.error)
@@ -60,6 +60,12 @@ export async function readLegacyScans(org: number): Promise<LegacyScan[]> {
   return legacy.filter(row => !recovered.has(row.id))
 }
 
+function reqTransactionAbort(transaction: IDBTransaction | null): void {
+  if (transaction) {
+    transaction.abort()
+  }
+}
+
 function owner(user: number | null, org: number | null, uid: string | null) {
   if (!user || !org || !uid || user < 1 || org < 1) {throw Error('Sign in with an active officer profile first.')}
   return [org, user, uid]
@@ -77,8 +83,8 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result
       db.createObjectStore(RECOVERED)
       if (event.oldVersion >= 4) {return}
-      const store = db.objectStoreNames.contains(STORE)
-        ? req.transaction!.objectStore(STORE) : db.createObjectStore(STORE, { keyPath: 'id' })
+      const store = db.objectStoreNames.contains(STORE) && req.transaction
+        ? req.transaction.objectStore(STORE) : db.createObjectStore(STORE, { keyPath: 'id' })
       if (store.indexNames.contains('scan_key')) {store.deleteIndex('scan_key')}
       store.createIndex('scan_key', 'scan_key', { unique: true })
       store.createIndex('owner', ['org_id', 'scanned_by', 'auth_user_id'])
@@ -178,7 +184,7 @@ async function finish(scan: PendingScan, status?: ScanStatus, message?: string) 
       if (!status) {s.delete(scan.id)}
       else if (row.status !== 'rejected' || status === 'rejected') {
         // Keep rejected evidence, but allow a corrected capture with a new timestamp.
-        s.put({ ...row, ...(status === 'rejected' ? { scan_key: undefined } : {}),
+        s.put({ ...row, ...(status === 'rejected' ? { scan_key: undefined } : null),
           status, attempts: row.attempts + 1, error_message: message })
       }
     }
@@ -226,7 +232,7 @@ async function sendScan(client: SupabaseClient, scan: PendingScan, paused?: () =
       p_client_scan_id: scan.id, p_org_id: scan.org_id, p_scanned_by: scan.scanned_by,
       ...(scan.manual_reason || scan.identity_confirmed ? { p_note: JSON.stringify({
         manual_reason: scan.manual_reason, identity_confirmed: scan.identity_confirmed === true,
-      }) } : {}),
+      }) } : null),
     }).setHeader('Authorization', `Bearer ${session.access_token}`)
     if (error) {
       // 025: AT401 requires review; clock skew and unknown errors stay retryable.

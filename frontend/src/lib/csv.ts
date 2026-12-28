@@ -1,6 +1,6 @@
 // Minimal CSV parser that handles quoted fields containing commas/newlines.
 export function parseCsv(text: string): Record<string, string>[] {
-  const src = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const src = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
   const rows: string[][] = []
   let row: string[] = []
   let cur = ''

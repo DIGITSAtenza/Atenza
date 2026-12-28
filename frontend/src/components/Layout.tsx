@@ -22,6 +22,7 @@ import ThemeToggle from './ThemeToggle'
 import { FeedContext, CampusSearch } from './FeedTools'
 import Modal from './Modal'
 import { listPendingScans } from '../lib/offline'
+import { FINANCE_ENABLED } from '../lib/features'
 import { useScanSync } from '../context/ScanSync'
 
 const BGM_SRC = '/sound/UI%20sfx/8BIT%20BGM.mp3'
@@ -99,7 +100,9 @@ export default function Layout({ children }: { children: ReactNode }) {
       window.clearTimeout(timer)
       if (!active || document.hidden || !navigator.onLine || busy) {return}
       const delay = Math.max(0, badge.checked + 60_000 - Date.now())
-      timer = window.setTimeout(count, delay + (badge.checked ? Math.random() * 5000 : 0))
+      timer = window.setTimeout(() => {
+        void count()
+      }, delay + (badge.checked ? Math.random() * 5000 : 0))
     }
     async function count() {
       if (!active || document.hidden || !navigator.onLine || busy) {return}
@@ -121,18 +124,21 @@ export default function Layout({ children }: { children: ReactNode }) {
         schedule()
       }
     }
+    const onNotificationsRead = () => {
+      void count()
+    }
     schedule()
     document.addEventListener('visibilitychange', schedule)
     window.addEventListener('online', schedule)
     window.addEventListener('offline', schedule)
-    window.addEventListener('atenza:notifications-read', count)
+    window.addEventListener('atenza:notifications-read', onNotificationsRead)
     return () => {
       active = false
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
-      document.removeEventListener('online', schedule)
-      document.removeEventListener('offline', schedule)
-      window.removeEventListener('atenza:notifications-read', count)
+      window.removeEventListener('online', schedule)
+      window.removeEventListener('offline', schedule)
+      window.removeEventListener('atenza:notifications-read', onNotificationsRead)
     }
   }, [profile])
 
@@ -320,7 +326,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       showToast('Could not sign out right now. Check your connection and try again.', 'error')
       return
     }
-    navigate('/login', { replace: true })
+    void navigate('/login', { replace: true })
   }
 
   const representativeOnly = isRepresentativeOnly(profile, roles)
@@ -328,7 +334,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const canAccessAdmin = canAccessAdminPanel(profile, roles)
   const superAdmin = isSuperAdmin(profile)
   const canScan = !!scanner && scanner.auth_user_id === session?.user.id
-  const financeEnabled = import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true'
+  const financeEnabled = FINANCE_ENABLED
   const financeLabel = financeEnabled ? 'Finance' : 'Sanctions'
   const financeTo = financeEnabled ? '/finance' : '/sanctions'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
@@ -359,7 +365,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     { label: financeLabel, to: financeTo, Icon: Wallet, owns: [financeTo] },
     {
       label: 'Menu', to: '/settings', Icon: Menu,
-      owns: ['/settings', '/admin', '/super-admin', '/officer', '/analytics', '/dashboard-picker', '/bulk-import', '/link-profile', ...(financeEnabled ? ['/sanctions'] : [])],
+      owns: ['/settings', '/admin', '/super-admin', '/officer', '/analytics', '/bulk-import', '/link-profile', ...(financeEnabled ? ['/sanctions'] : [])],
     },
   ]
   const pathname = location.pathname
@@ -541,7 +547,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <div className="campus-workspace" data-wide={/^\/(admin|super-admin|analytics|archive|offline|officer|finance|bulk-import)(\/|$)/.test(pathname)}>
+      <div className="campus-workspace" data-wide={/^\/(admin|super-admin|analytics|archive|offline|officer|finance|sanctions|bulk-import)(\/|$)/.test(pathname)}>
         <aside className="campus-left" aria-label="Shortcuts">{rail}</aside>
         <main id="main" tabIndex={-1} className="campus-main">
           <FeedContext.Provider value={{ orgName, digits, rightRail }}>{children}</FeedContext.Provider>
@@ -606,14 +612,23 @@ export default function Layout({ children }: { children: ReactNode }) {
           <h2 id="queue-logout">{logoutCount < 0 ? 'Couldn’t check the offline queue' : `${logoutCount} scans still on this device`}</h2>
           <p>Sign back in with this account on the same device to review or upload saved scans.</p>
           <div className="modal-actions">
-            <button className="btn" onClick={() => setLogoutCount(null)}>Cancel</button>
-            <button className="btn" disabled={syncing} onClick={() => void logout(true)}>Sign out and keep scans</button>
-            <button className="btn btn-primary" disabled={!canSend || syncing} onClick={async () => {
-              await replay(true)
-              setLogoutCount(null)
-              setDrawerOpen(false)
-              navigate('/offline')
-            }}>Sync now</button>
+            <button type="button" className="btn" onClick={() => setLogoutCount(null)}>Cancel</button>
+            <button type="button" className="btn" disabled={syncing} onClick={() => { void logout(true) }}>Sign out and keep scans</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canSend || syncing}
+              onClick={() => {
+                void (async () => {
+                  await replay(true)
+                  setLogoutCount(null)
+                  setDrawerOpen(false)
+                  void navigate('/offline')
+                })()
+              }}
+            >
+              Sync now
+            </button>
           </div>
         </div>
       </Modal>}

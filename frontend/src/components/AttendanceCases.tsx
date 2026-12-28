@@ -136,7 +136,7 @@ export function AttendanceCases({ event, completed, refresh }: { event: string; 
   if (!error && (!list || (!completed && !list.items.length))) { return null }
   return <section className="home-paper case-list" id="corrections">
     <h2>Attendance reviews</h2>
-    {error && <p role="alert">{error} <button className="btn" onClick={refresh}>Retry</button></p>}
+    {error && <p role="alert">{error} <button type="button" className="btn" onClick={refresh}>Retry</button></p>}
     {list && <>
       {completed && <p>Correction deadline: {list.deadline} · Philippine time</p>}
       {list.canRequest && !list.items.some(c => c.kind === 'correction' && c.student === profile?.student_id) &&
@@ -152,7 +152,7 @@ export function AttendanceCases({ event, completed, refresh }: { event: string; 
           {c.timeline.map((item,index) => <p key={index}><small>{manilaTimestamp(item.at)} · {item.action}</small><br />{item.note}</p>)}
           {c.financePending && <p>Financial reconciliation pending.</p>}
           <div className="header-actions">
-            {c.files.map((file,i) => <button className="btn" key={file} onClick={() => void download(file)}>Download evidence {i+1}</button>)}
+            {c.files.map((file,i) => <button type="button" className="btn" key={file} onClick={() => { void download(file) }}>Download evidence {i+1}</button>)}
             {pending && list.investigator && c.student !== profile?.student_id && <CaseAction {...props} action="recommend" />}
             {pending && c.canDecide && <>{completed && <CaseAction {...props} action="approve" />}<CaseAction {...props} action="reject" /></>}
             {c.canAppeal && <CaseAction {...props} action="appeal" remaining={3-c.files.length} />}

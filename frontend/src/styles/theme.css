@@ -1,4 +1,4 @@
-.theme-toggle { width:40px; border-radius:50%; flex:none }
+.theme-toggle { width:44px; min-height:44px; border-radius:50%; flex:none }
 .theme-toggle > span { display:flex }
 html:not([data-theme=dark]) .to-light,html[data-theme=dark] .to-dark { display:none }
 .nav-context { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -19,9 +19,10 @@ html[data-theme=dark] {
   & :is(.navbar,.sidebar,.modal-content,.auth-card,.auth-container:has(.login-art),.action-card,.quick-link,.scan-item) { background:var(--surface) }
   & :is(.nav-tool,.nav-link,.sidebar-close,.audio-dock,.nav-group,.steps p,.student-details p) { color:var(--muted) }
   & :is(.nav-link.active,.nav-link:hover,.nav-tool:hover,.sidebar-close:hover,.audio-dock:hover,.sidebar-profile .avatar) { background:var(--maroon-soft); color:var(--maroon) }
-  & :is(.nav-badge,.btn-primary,.auth-pixel-submit,.year-tab.active) { background:var(--color-brand); color:white; border-color:var(--color-brand) }
-  & :is(.btn-primary,.auth-pixel-submit,.year-tab.active):hover { background:var(--color-brand-hover); color:white }
-  & :is(.btn:not(.btn-primary,.auth-pixel-submit,.btn-danger,.btn-danger-lg),.year-tab:not(.active),.close,.auth-pixel-reset) { background:var(--surface-2); color:var(--text) }
+  & :is(.nav-badge,.btn-primary,.year-tab.active) { background:var(--color-brand); color:white; border-color:var(--color-brand) }
+  & :is(.btn-primary,.year-tab.active):hover { background:var(--color-brand-hover); color:white }
+  & :is(.btn:not(.btn-primary,.btn-danger,.btn-danger-lg),.btn-ghost,.btn-secondary,.year-tab:not(.active),.close) { background:var(--surface-2); color:var(--text); border-color:var(--border-2) }
+  & :is(.btn-ghost,.btn-secondary):hover { background:var(--maroon-soft); color:var(--maroon); border-color:var(--maroon) }
   & :is(.btn-danger,.btn-danger-lg,.flash-danger,.scan-result.error) { background:#49262f; border-color:#73404c; color:#ffb5bd }
   & :is(.flash-success,.scan-result.success) { background:#193c34; color:#9ee9c9 }
   & :is(.flash-info,.scan-result.info) { background:#243651; color:#b2d6ff }

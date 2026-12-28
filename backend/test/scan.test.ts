@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { parseScanRequest, ScanValidationError } from '../src/lib/scan'
+import type { ParsedScan } from '../src/lib/scan'
 
 const qr = (studentId: string, eventId: string) => JSON.stringify({ studentId, eventId })
 
-function expectValidationError(fn: () => unknown, message: string) {
+function expectValidationError(fn: () => ParsedScan, message: string) {
   try {
     fn()
   } catch (error) {
     expect(error).toBeInstanceOf(ScanValidationError)
-    expect((error as Error).message).toBe(message)
+    if (error instanceof ScanValidationError) {
+      expect(error.message).toBe(message)
+    }
     return
   }
   throw new Error('Expected a ScanValidationError')

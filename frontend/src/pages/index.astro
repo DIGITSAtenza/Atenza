@@ -6,13 +6,13 @@ import '../index.css';
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <script is:inline>
       // Set the theme before the first paint, including offline launches.
       const systemTheme = matchMedia('(prefers-color-scheme: dark)')
       function applyTheme() {
         let saved
-        try { saved = localStorage.getItem('atenza-theme') } catch {}
+        try { saved = localStorage.getItem('atenza-theme') } catch { /* Storage unavailable. */ }
         document.documentElement.dataset.theme = saved === 'dark' || saved === 'light'
           ? saved : systemTheme.matches ? 'dark' : 'light'
       }
@@ -26,9 +26,7 @@ import '../index.css';
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-        const register = () => navigator.serviceWorker.register('/sw.js').catch(() => {
-          console.warn('Offline app shell unavailable.')
-        })
+        const register = () => navigator.serviceWorker.register('/sw.js').catch(() => undefined)
         if (document.readyState === 'complete') void register()
         else window.addEventListener('load', register, { once: true })
       }

@@ -2,9 +2,10 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ScanSyncProvider } from './context/ScanSync'
-import RouteGuard, { AdminGuard, LoadingPage, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
+import RouteGuard, { AdminGuard, LoadingPage, ManagementGuard, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
+import { FINANCE_ENABLED } from './lib/features'
 
 const LandingPage = lazy(() => import('./views/LandingPage'))
 const ResetPasswordPage = lazy(() => import('./views/ResetPasswordPage'))
@@ -31,7 +32,6 @@ const SuperAdminOrgPage = lazy(() => import('./views/SuperAdminOrgPage'))
 const SanctionsPage = lazy(() => import('./views/SanctionsPage'))
 const ArchivePage = lazy(() => import('./views/ArchivePage'))
 const BulkImportPage = lazy(() => import('./views/BulkImportPage'))
-const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
 
 /**
  * `/` serves the public landing page to guests and the student dashboard to
@@ -39,10 +39,18 @@ const DashboardPickerPage = lazy(() => import('./views/DashboardPickerPage'))
  */
 function HomeRoute() {
   const { profile, loading, profileUnavailable, user } = useAuth()
-  if (loading) { return <LoadingPage /> }
-  if (profileUnavailable) return <ProfileUnavailable />
-  if (!profile && user?.app_metadata.provider === 'email') return <Navigate to="/register" replace />
-  if (!profile) return <LandingPage />
+  if (loading) {
+    return <LoadingPage />
+  }
+  if (profileUnavailable) {
+    return <ProfileUnavailable />
+  }
+  if (!profile && user?.app_metadata.provider === 'email') {
+    return <Navigate to="/register" replace />
+  }
+  if (!profile) {
+    return <LandingPage />
+  }
   return (
     <RouteGuard>
       <Layout>
@@ -61,12 +69,12 @@ function App() {
         <Suspense fallback={<LoadingPage />}>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
-          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && <>
-            <Route path="/finance/test" element={<LedgerPage demo />} />
-            <Route path="/finance/desk" element={<RouteGuard><Layout><LedgerPage /></Layout></RouteGuard>} />
-          </>}
-          {import.meta.env.VITE_FINANCE_FOUNDATIONS === 'true' && (
-            <Route path="/finance" element={<RouteGuard><Layout><FinancePage /></Layout></RouteGuard>} />
+          {FINANCE_ENABLED && (
+            <>
+              <Route path="/finance/test" element={<LedgerPage demo />} />
+              <Route path="/finance/desk" element={<RouteGuard><Layout><LedgerPage /></Layout></RouteGuard>} />
+              <Route path="/finance" element={<RouteGuard><Layout><FinancePage /></Layout></RouteGuard>} />
+            </>
           )}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -87,11 +95,11 @@ function App() {
           <Route
             path="/officer"
             element={
-              <RouteGuard>
+              <ManagementGuard>
                 <Layout>
                   <OfficerPage />
                 </Layout>
-              </RouteGuard>
+              </ManagementGuard>
             }
           />
           <Route
@@ -258,9 +266,7 @@ function App() {
             path="/dashboard-picker"
             element={
               <RouteGuard>
-                <Layout>
-                  <DashboardPickerPage />
-                </Layout>
+                <Navigate to="/" replace />
               </RouteGuard>
             }
           />

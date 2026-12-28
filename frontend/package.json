@@ -7,7 +7,7 @@
   },
   "scripts": {
     "prelint": "astro sync",
-    "lint": "oxlint --max-warnings 773 .",
+    "lint": "oxlint --max-warnings 412 .",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",

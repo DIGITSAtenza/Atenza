@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabase'
 import { invalidateStudentEvents } from '../lib/studentEvents'
 import { saveEventStatus } from '../lib/eventStatus'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
+import { csvCell, downloadBlob, escapeHtml } from '../lib/reports'
 import type { AttendanceEvent, AttendanceRecord, AttendanceSummary } from '../lib/types'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 
@@ -34,19 +35,6 @@ function summaryBadgeClass(overall: string | null) {
   const sc = (overall ?? '').toLowerCase()
   if (['present', 'late', 'incomplete', 'absent'].includes(sc)) {return `status-${sc}`}
   return 'status-upcoming'
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-function escapeHtml(value: string) {
-  return value.replaceAll(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 }
 
 export default function EventDetailPage() {
@@ -159,7 +147,7 @@ export default function EventDetailPage() {
         s.overall_status ?? '',
       ]),
     ]
-    const csv = rows.map((r) => r.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = rows.map((r) => r.map((c) => csvCell(c)).join(',')).join('\n')
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${eventId}_attendance.csv`)
   }
 
@@ -224,13 +212,13 @@ export default function EventDetailPage() {
     if (e) {setError(e.message)}
     else {
       invalidateStudentEvents()
-      navigate('/archive')
+      void navigate('/archive')
     }
   }
 
   const recovery = <div className="home-row" role="alert">
     {event ? 'Some attendance records could not be loaded.' : 'This event is unavailable.'}
-    <button className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+    <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Retry</button>
   </div>
   if (!event) {return loadError ? <><Link to={back}>Back to events</Link>{recovery}</> : <p role="status">Loading event…</p>}
 
@@ -326,8 +314,8 @@ export default function EventDetailPage() {
           {officer && summaries && <span className="badge badge-muted">{summaries.length} students</span>}
         </div>
         {officer && <div className="header-actions">
-          <button className="btn" onClick={exportCsv} disabled={!summaries?.length}>Export CSV</button>
-          <button className="btn" onClick={exportPdf} disabled={!summaries?.length}>Print / PDF</button>
+          <button type="button" className="btn" onClick={exportCsv} disabled={!summaries?.length}>Export CSV</button>
+          <button type="button" className="btn" onClick={exportPdf} disabled={!summaries?.length}>Print / PDF</button>
         </div>}
         {summaries === null ? loadError ? null : (
           <p className="small muted">Loading…</p>

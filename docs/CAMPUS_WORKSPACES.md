@@ -7,8 +7,9 @@ Use the **staging** Supabase project `dvnsnsfcltfoysfslxnu` and synthetic record
 3. `031_review_clearance.sql` requires 028. It blocks journal paper releases for the affected student and semester while a case or reconciliation is pending. The ledger's financial eligibility indicator describes finances only.
 4. `032_attendance_stations.sql` adds station names, reports, locks and device incident notifications. Refresh operator devices after migration or a change of event mode.
 5. `033_attendance_release_guards.sql` requires all four previous steps. It preserves approved overall marks during recalculation, includes attendance holds in the finance snapshot and enforces station locks inside `record_scan`. Deploy the matching Worker and frontend after applying this migration. Refresh any open finance desk before release.
+6. `034_non_digits_clearance.sql` requires 028. It allows regular semesters in non-DIGITS organizations to finalize clearance without requiring a DIGITS membership fee campaign.
 
-Run `frontend/supabase/checks/attendance_release_inventory.sql` in the SQL editor before and after the migration. Confirm the project ID in the dashboard first. It checks database definitions without reading student records. A missing check needs investigation; it does not authorize rebuilding an existing database. After 033 all checks should be true.
+Run `frontend/supabase/checks/attendance_release_inventory.sql` in the SQL editor before and after the migration. Confirm the project ID in the dashboard first. It checks database definitions without reading student records. A missing check needs investigation; it does not authorize rebuilding an existing database. After 034 all checks should be true.
 
 ## What to try
 

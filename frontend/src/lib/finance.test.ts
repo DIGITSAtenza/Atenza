@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { expect, test } from 'vitest'
 import migration from '../../supabase/migrations/026_finance_foundations.sql?raw'
-import { centavos, sumCentavos } from './finance'
+import { centavos, formatLedgerConfirmation, sumCentavos } from './finance'
 
 test('peso values keep exact centavos and reject rounding and overflow', () => {
   expect(sumCentavos(['50', '0.1', '0.29'].map(centavos))).toBe(5039)
@@ -9,6 +9,51 @@ test('peso values keep exact centavos and reject rounding and overflow', () => {
     expect(() => centavos(value)).toThrow()
   }
   expect(() => sumCentavos([Number.MAX_SAFE_INTEGER, 1])).toThrow()
+})
+
+test('permission confirmations identify the recipient without amounts or selected account', () => {
+  const grantDesk = formatLedgerConfirmation({
+    action: 'desk',
+    studentName: 'Ana Santos',
+    targetId: '9999006',
+    targetName: 'Jo Diaz',
+    note: 'grant',
+  })
+  expect(grantDesk).toBe('Grant clearance desk permission to Jo Diaz (9999006)?')
+  expect(grantDesk).not.toContain('Ana Santos')
+  expect(grantDesk).not.toContain('₱')
+
+  const revokeDesk = formatLedgerConfirmation({
+    action: 'desk',
+    studentName: 'Ana Santos',
+    targetId: '9999006',
+    targetName: 'Jo Diaz',
+    note: 'revoke',
+  })
+  expect(revokeDesk).toBe('Revoke clearance desk permission from Jo Diaz (9999006)?')
+
+  const grantCampaign = formatLedgerConfirmation({
+    action: 'grant',
+    studentName: 'Ana Santos',
+    targetId: '9999003',
+    targetName: 'Mia Reyes',
+    note: 'grant',
+    campaignLabel: '2026 first · Membership',
+  })
+  expect(grantCampaign).toBe(
+    'Grant collection permission to Mia Reyes (9999003) for 2026 first · Membership?',
+  )
+  expect(grantCampaign).not.toContain('Ana Santos')
+  expect(grantCampaign).not.toContain('₱')
+
+  expect(
+    formatLedgerConfirmation({
+      action: 'cash',
+      studentName: 'Ana Santos',
+      appliedCents: 20_000,
+      changeCents: 5000,
+    }),
+  ).toBe('cash · Ana Santos · ₱200.00 · Return ₱50.00 change?')
 })
 
 test('semester migration enforces live authority and organization boundaries', async () => {

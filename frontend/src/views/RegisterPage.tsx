@@ -73,15 +73,19 @@ export default function RegisterPage() {
         return
       }
       await refreshProfile()
-      navigate('/', { replace: true })
+      void navigate('/', { replace: true })
     } finally {
       setLoading(false)
     }
   }
 
   const sections = YEAR_SECTIONS[year] ?? []
-  if (checking) return <p role="status">Checking account…</p>
-  if (profile || profileUnavailable) return <Navigate to="/" replace />
+  if (checking) {
+    return <p role="status">Checking account…</p>
+  }
+  if (profile || profileUnavailable) {
+    return <Navigate to="/" replace />
+  }
 
   if (step === 'done') {
     return (
@@ -161,20 +165,20 @@ export default function RegisterPage() {
               </div>
 
               <div className="form-actions">
-                <button type="button" className="btn btn-primary btn-block" onClick={submitCredentials} disabled={loading}>
+                <button type="button" className="btn btn-primary btn-block" onClick={() => { void submitCredentials() }} disabled={loading}>
                   {loading ? 'Checking…' : 'Continue'}
                 </button>
                 <Link to="/login" className="btn btn-link">Already have an account? Login</Link>
               </div>
             </div>
           ) : (
-            <form className="auth-form" onSubmit={submitProfile}>
+            <form className="auth-form" onSubmit={(e) => { void submitProfile(e) }}>
               <div className="form-section">
                 <h3>Account Email</h3>
                 <div className="form-group">
                   <div className="static-email" aria-label="Confirmed account email">{session?.user.email}</div>
                   <small>
-                    <button type="button" className="btn btn-link" disabled={loading} onClick={() => void signOut().then(setError)}>
+                    <button type="button" className="btn btn-link" disabled={loading} onClick={() => { void signOut().then(setError) }}>
                       Sign out
                     </button>
                   </small>
@@ -266,7 +270,7 @@ export default function RegisterPage() {
                       ))}
                     </select>
                     <small className="small muted">
-                      {year ? `${sections[0] ?? ''} – ${sections[sections.length - 1] ?? ''} available for ${year}` : 'Choose year to see sections'}
+                      {year ? `${sections[0] ?? ''} – ${sections.at(-1) ?? ''} available for ${year}` : 'Choose year to see sections'}
                     </small>
                   </div>
                 </div>
