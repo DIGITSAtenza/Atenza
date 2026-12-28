@@ -9,6 +9,7 @@ import type { StudentEvent } from '../../lib/studentEvents'
 import type { UserProfile } from '../../lib/types'
 import Modal from '../../components/Modal'
 import { useCampusFeed } from './useCampusFeed'
+import { useNotifications } from '../notifications/NotificationProvider'
 import { canShowEmptyFeed, composeFeed, selectFeedEntries } from './model'
 import type { FeedPost } from './model'
 import { CampusFeedContext } from './context'
@@ -42,6 +43,7 @@ export function CampusFeed({ profile, canScan, onEventCount }: {
   const filter = params.get('view') ?? 'All'
   const postId = params.get('post')
   const data = useCampusFeed(profile)
+  const reminderList = useNotifications('reminders')
   const scope = `atenza-feed:${profile.org_id}:${profile.id}`
   const saved = useMarks(`${scope}:saved`)
   const likes = useMarks(`${scope}:likes`)
@@ -59,11 +61,11 @@ export function CampusFeed({ profile, canScan, onEventCount }: {
 
   const retryAnnouncement = <button type="button" className="btn" onClick={data.retryAnnouncements}>Retry</button>
   const retryEvents = <button type="button" className="btn" onClick={data.retryEvents}>Retry</button>
-  const retryReminders = <button type="button" className="btn" onClick={data.retryReminders}>Retry</button>
   const art = (event: StudentEvent) => <Poster title={event.event_name} organization={digits ? 'DIGITS / LNU' : orgName} year={event.event_date.slice(0, 4)} />
   const upcoming = composition.upcoming
   const first = composition.first
-  const reminders = data.reminders.data ?? []
+  const reminders = reminderList.items ?? []
+  const noReminders = reminderList.items?.length === 0 && !reminderList.failed
   const empty = canShowEmptyFeed(filter, data.announcements.data, data.events.data, visible.length, postId)
 
   const side = <>
@@ -77,14 +79,14 @@ export function CampusFeed({ profile, canScan, onEventCount }: {
     </section>
     <section className="campus-panel">
       <h2>Reminders</h2>
-      {data.reminders.data === undefined && <p role="status">Loading reminders…</p>}
-      {data.reminders.data === null && <p role="alert">Couldn’t load reminders. {retryReminders}</p>}
-      {data.reminderActionError && <p role="alert">Couldn’t update reminders. {retryReminders}</p>}
+      {!reminderList.items && !reminderList.failed && <p role="status">Loading reminders…</p>}
+      {reminderList.failed && <p role="alert">Couldn’t load reminders. <button type="button" className="btn" onClick={reminderList.refresh}>Retry</button></p>}
+      {reminderList.readError && <p role="alert">Couldn’t update reminders. Please try again.</p>}
       {reminders.map((reminder) => <Link key={reminder.id} className="campus-event" to="/notifications"><CalendarDays /><span><b>{reminder.title}</b><small>{reminder.message}</small></span></Link>)}
-      {reminders.length > 0 && <button type="button" className="feed-read" disabled={data.savingReminders} onClick={() => { void data.markRemindersRead(reminders.map((reminder) => reminder.id)) }}>Mark these reminders as read</button>}
-      {!reminders.length && first && <Link className="campus-event" to={eventPath(first)}><CalendarDays /><span><b>{first.event_name} · {dateLabel(first.event_date)}</b><small>Have your ID ready for attendance.</small></span></Link>}
+      {reminders.length > 0 && <button type="button" className="feed-read" disabled={reminderList.saving} onClick={() => void reminderList.markRead()}>Mark these reminders as read</button>}
+      {noReminders && first && <Link className="campus-event" to={eventPath(first)}><CalendarDays /><span><b>{first.event_name} · {dateLabel(first.event_date)}</b><small>Have your ID ready for attendance.</small></span></Link>}
       {FINANCE_ENABLED && <Link className="campus-event" to="/finance/desk"><Wallet /><span><b>Semester clearance</b><small>Check your financial standing.</small></span></Link>}
-      {!FINANCE_ENABLED && !reminders.length && !first && data.reminders.data !== undefined && data.reminders.data !== null && !data.reminderActionError && <p>No reminders right now.</p>}
+      {!FINANCE_ENABLED && noReminders && !first && <p>No reminders right now.</p>}
     </section>
     <small>{orgName} · {today.slice(0, 4)}</small>
   </>
