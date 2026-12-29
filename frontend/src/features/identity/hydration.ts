@@ -7,6 +7,7 @@ export interface IdentityState {
   profile: UserProfile | null
   roles: string[]
   scanner: ScannerIdentity | null
+  savedBeforeFailure?: boolean
   status: IdentityStatus
 }
 
@@ -46,7 +47,7 @@ export function createIdentityHydration(
     if (!id || previous !== id) { publish(emptyIdentity, Boolean(id)) }
   }
 
-  async function load(authUserId: string) {
+  async function load(authUserId: string, afterSave = false) {
     // A retry from a previous session must not supersede the active request.
     if (authUserId !== account) { return }
     const request = ++generation
@@ -61,7 +62,7 @@ export function createIdentityHydration(
     function unavailable(status: number) {
       const temporary = isTemporaryIdentityFailure(status)
       const scanner = temporary ? services.getCachedScanner(authUserId) : null
-      commit({ ...emptyIdentity, status: 'unavailable', scanner }, temporary)
+      commit({ ...emptyIdentity, status: 'unavailable', scanner, ...(afterSave ? { savedBeforeFailure: true } : null) }, temporary)
     }
 
     try {
@@ -77,6 +78,7 @@ export function createIdentityHydration(
       const roles = roleResult.data ?? []
       const scanner = services.scannerFor(authUserId, profileResult.data, roles)
       commit({ status: services.isOnline() ? 'verified' : 'offline', profile: profileResult.data, roles, scanner })
+      return profileResult.data
     } catch {
       if (current()) { unavailable(0) }
     }

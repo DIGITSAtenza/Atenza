@@ -1,3 +1,4 @@
+import { passwordError } from '../account-settings/validation'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import PublicLayout from '../../components/PublicLayout'
@@ -83,7 +84,7 @@ function Workflow() {
     }
   }
   async function submitCredentials() {
-    if (password.length < 6 || password !== confirm) {
+    if (passwordError(password, confirm)) {
       setError('Use at least six characters and enter the same password twice.')
       return
     }
@@ -458,7 +459,7 @@ function Workflow() {
                   type="button"
                   disabled={loading}
                   onClick={() => {
-                    void run(refreshProfile)
+                    void run(async () => { await refreshProfile() })
                   }}
                 >
                   Retry

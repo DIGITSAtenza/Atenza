@@ -1,162 +1,59 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, EyeOff } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
+import { ActionFeedback } from '../components/ActionFeedback'
+import { SecuritySection } from '../features/account-settings/SecuritySection'
+import { requestReset } from '../features/account-settings/passwords'
+import { useOperation } from '../features/account-settings/useAccountSettings'
 
-/** Password recovery flow via Supabase Auth. */
 export default function ResetPasswordPage() {
-  const { recovery } = useAuth()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [show, setShow] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [info, setInfo] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (recovery) {
-      setInfo('Your recovery link is verified. Choose a new password below.')
-    }
-  }, [recovery])
-
-  async function sendLink(event: React.FormEvent) {
-    event.preventDefault()
-    setError(null)
-    setInfo(null)
-    if (!email.trim()) {
-      setError('Enter the email on your account.')
-      return
-    }
-    setBusy(true)
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
-    setBusy(false)
-    if (resetError) {
-      setError(resetError.message)
-      return
-    }
-    setInfo('Password reset link sent. Check your inbox, then follow the link to set a new password.')
-  }
-
-  async function savePassword(event: React.FormEvent) {
-    event.preventDefault()
-    setError(null)
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
-      return
-    }
-    if (password !== confirm) {
-      setError('Passwords do not match.')
-      return
-    }
-    setBusy(true)
-    const { error: updateError } = await supabase.auth.updateUser({ password })
-    setBusy(false)
-    if (updateError) {
-      setError(updateError.message)
-      return
-    }
-    setInfo('Password updated. You can now sign in with your new password.')
-  }
-
+  const { recovery, user, resetStatus, finishRecovery } = useAuth()
+  const [newRequest, setNewRequest] = useState(false)
   return (
     <PublicLayout>
       <div className="auth-container reset-page">
         <div className="auth-card" style={{ maxWidth: 520 }}>
-          <div className="auth-header">
-            <h1>Reset password</h1>
-            <p>Verify your email to set a new password.</p>
-          </div>
-
-          {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
-          {info && <div className="flash-message flash-success" role="status">{info}</div>}
-
-          {recovery ? (
-            <form className="auth-form" onSubmit={(e) => { void savePassword(e) }}>
-              <div className="form-section">
-                <h3>New Password</h3>
-                <div className="form-group">
-                  <label htmlFor="new_password">New Password *</label>
-                  <div className="password-field">
-                    <input
-                      type={show ? 'text' : 'password'}
-                      id="new_password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Min 6 characters"
-                      minLength={6}
-                      autoComplete="new-password"
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="password-field__toggle"
-                      onClick={() => setShow((value) => !value)}
-                      aria-label={show ? 'Hide password' : 'Show password'}
-                    >
-                      {show ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    </button>
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="confirm_password">Confirm New Password *</label>
-                  <input
-                    type={show ? 'text' : 'password'}
-                    id="confirm_password"
-                    value={confirm}
-                    onChange={(event) => setConfirm(event.target.value)}
-                    placeholder="Repeat password"
-                    minLength={6}
-                    autoComplete="new-password"
-                    required
-                  />
-                </div>
-              </div>
-              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? 'Saving…' : 'Reset Password'}
-              </button>
-            </form>
-          ) : (
-            <form className="auth-form" onSubmit={(e) => { void sendLink(e) }}>
-              <div className="form-section">
-                <h3>Verify Identity</h3>
-                <div className="form-group">
-                  <label htmlFor="email">Email on file *</label>
-                  <input
-                    type="email"
-                    id="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    required
-                  />
-                  <small>We&apos;ll email a secure link from Supabase Auth.</small>
-                </div>
-              </div>
-              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? 'Sending…' : 'Send reset link'}
-              </button>
-            </form>
+          <h1>Reset password</h1>
+          {recovery && user ? <SecuritySection key={user.id} /> : resetStatus === 'idle' || (newRequest && resetStatus === 'done') ? (
+            <RequestForm key={user?.id} />
+          ) : resetStatus === 'retry' ? (
+            <>
+              <p role="alert">Password updated, but sign-out failed. Reconnect and retry sign-out.</p>
+              <button type="button" className="btn btn-primary" onClick={() => void finishRecovery()}>Retry sign-out</button>
+            </>
+          ) : <p role="status">{resetStatus === 'done' ? 'Password updated. Sign in with your new password.' : 'Signing out…'}</p>}
+          {!newRequest && resetStatus === 'done' && (
+            <button type="button" className="btn btn-ghost" onClick={() => setNewRequest(true)}>Request another reset link</button>
           )}
-
-          <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Link to="/login" className="btn btn-ghost" style={{ flex: 1 }}>← Back to Login</Link>
-            <Link to="/register" className="btn btn-ghost" style={{ flex: 1 }}>Create Account</Link>
-          </div>
-
-          <div className="flash-message flash-warning" style={{ marginTop: 18, marginBottom: 0 }}>
-            <p className="small" style={{ margin: 0, fontWeight: 700 }}>How it works</p>
-            <p className="small" style={{ margin: '4px 0 0' }}>
-              Supabase Auth emails the recovery link. Open it on this device, set a new password, then log in.
-            </p>
+          <div className="action-buttons">
+            <Link to="/login" className="btn btn-ghost">Sign in</Link>
+            <Link to="/register" className="btn btn-ghost">Create account</Link>
           </div>
         </div>
       </div>
     </PublicLayout>
+  )
+}
+
+function RequestForm() {
+  const [email, setEmail] = useState('')
+  const { busy, error, notice, run } = useOperation()
+  const expired = /(?:[?#&])error(?:_code)?=/.test(window.location.search + window.location.hash)
+  return (
+    <>
+      <p>{expired ? 'This link is invalid or expired. Request a new link.' : 'Enter your sign-in email to request a reset link.'}</p>
+      <ActionFeedback error={error} notice={notice} />
+      <form className="auth-form" onSubmit={event => { event.preventDefault(); void run(() => requestReset(email)) }}>
+        <div className="form-group">
+          <label htmlFor="reset-email">Sign-in email</label>
+          <input id="reset-email" type="email" required autoComplete="email" disabled={busy}
+            value={email} onChange={event => setEmail(event.target.value)} />
+        </div>
+        <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
+          {busy ? 'Sending…' : 'Send reset link'}
+        </button>
+      </form>
+    </>
   )
 }
