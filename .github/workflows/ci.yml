@@ -67,9 +67,35 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m py_compile app.py
 
+  reference-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Replay and test migration inventory without live credentials
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --user postgres --entrypoint sh \
+            -v "$PWD:/source:ro" -v "$(command -v node):/usr/local/bin/node:ro" \
+            postgres:18-bookworm -ec '
+              mkdir /tmp/app
+              cp -r /source/scripts /source/supabase /source/src /tmp/app/
+              cd /tmp/app
+              node scripts/test-release.mjs
+              node scripts/test-organization-concurrency.mjs
+            '
+          if node scripts/release/check.mjs verify staging; then exit 1; fi
+          grep -q 'Live evidence unavailable' staging.md
+
   release-check:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
-    needs: [frontend, backend, python]
+    needs: [frontend, backend, python, reference-schema]
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,6 +127,26 @@ jobs:
               exit 1
             fi
           fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require verified target before Worker and Pages
+        working-directory: frontend
+        env:
+          PROJECT_URL: ${{ github.ref_name == 'main' && 'https://wtipcfahcisbbifqtowl.supabase.co' || vars.STAGING_SUPABASE_URL }}
+          READER_PASSWORD: ${{ secrets.READINESS_PASSWORD }}
+          READER_CA: ${{ secrets.READINESS_CA }}
+          READER_POOLER: ${{ vars.READINESS_POOLER }}
+        run: |
+          target=${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          node scripts/release/check.mjs verify "$target" || {
+            cat "$target.md" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          cat "$target.md" >> "$GITHUB_STEP_SUMMARY"
 
   worker:
     needs: release-check

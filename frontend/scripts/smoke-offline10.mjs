@@ -59,7 +59,17 @@ const clientScanId = `smk10-${Date.now()}-${Math.random().toString(36).slice(2, 
 // the ledger write via service-role (Flask is the authority at runtime; a
 // SECURITY DEFINER Flask insert would be the SAME ledger write, so service
 // role here is a faithful stand-in for the authority lane).
+// The service role cannot call the default_org_id() column default.
+const { data: digitsOrg, error: orgError } = await svc
+  .from('organizations')
+  .select('id')
+  .eq('slug', 'digits')
+  .single();
+if (orgError || !digitsOrg?.id) {
+  throw new Error('Could not resolve the DIGITS organization for the offline fixture.');
+}
 const ledgerBody = {
+  org_id: digitsOrg.id,
   client_scan_id: clientScanId,
   student_id: '9999001',
   student_name: 'SMOKE, TEST TEN',

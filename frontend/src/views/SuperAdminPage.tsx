@@ -44,6 +44,7 @@ function OrganizationList() {
           <p className="welcome-sub">Provision organizations, admins and members</p>
         </div>
         <div className="header-actions">
+          <Link to="/super-admin/readiness" className="btn btn-ghost">Database readiness</Link>
           <Link to="/" className="btn btn-ghost">← Back</Link>
         </div>
       </section>
