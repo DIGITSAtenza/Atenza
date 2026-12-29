@@ -1,4 +1,4 @@
-// Phase 4 smoke test: student_import, set_user_active, assign/remove_officer, claim_profile.
+// Phase 4 smoke test: student_import, set_user_active, assign/remove_officer, student_onboarding.
 // Reads SUPABASE_URL + SUPABASE_ANON_KEY + SUPABASE_SERVICE_ROLE_KEY from env.
 import { createClient } from '@supabase/supabase-js';
 
@@ -32,7 +32,7 @@ let uidB;
     p_request: crypto.randomUUID(), p_file: 'smoke-phase4.csv', p_action: 'commit',
     p_rows: [
       { decision: 'create', student_id: SID_A, last_name: 'ClaimerA', first_name: 'Test', section: 'AI11', year_level: '1st Year', gender: 'Male', email: EMAIL_A },
-      { decision: 'create', student_id: SID_B, last_name: 'ClaimerB', first_name: 'Test', section: 'AI12', year_level: '1st Year', gender: 'Female' },
+      { decision: 'create', student_id: SID_B, last_name: 'ClaimerB', first_name: 'Test', section: 'AI12', year_level: '1st Year', gender: 'Female', email: EMAIL_B_CLAIM },
       { decision: 'create', student_id: 'abc', last_name: 'Bad', first_name: 'Bad', section: 'x', year_level: 'x', gender: 'x' },
     ],
   });
@@ -86,18 +86,18 @@ let claimUid;
   const { error: siErr } = await tmp.auth.signInWithPassword({ email: EMAIL_B_CLAIM, password: 'ClaimPass123!' });
   pass('temp user signs in', !siErr, siErr?.message ?? '');
 
-  const { data, error: claimErr } = await tmp.rpc('claim_profile', { p_student_id: SID_B, p_email: EMAIL_B_CLAIM });
+  const { data, error: claimErr } = await tmp.rpc('student_onboarding', { p_student_id: SID_B });
   const { data: prof } = await client.from('users').select('auth_user_id, email, is_verified').eq('id', uidB).single();
-  pass('claim_profile links auth identity', !claimErr && data?.claimed === true && prof?.auth_user_id === claimUid && prof?.email === EMAIL_B_CLAIM,
+  pass('student_onboarding links auth identity', !claimErr && data?.status === 'linked' && prof?.auth_user_id === claimUid && prof?.email === EMAIL_B_CLAIM,
     JSON.stringify(prof) + ' ' + (claimErr?.message ?? ''));
 }
 
-// 6) claim rejects wrong email (jwt mismatch)
+// 6) cannot claim a second profile
 {
   const tmp = createClient(url, anonKey);
   const { error: siErr } = await tmp.auth.signInWithPassword({ email: EMAIL_B_CLAIM, password: 'ClaimPass123!' });
-  const { error: claimErr } = siErr ? await Promise.resolve({ error: null }) : await tmp.rpc('claim_profile', { p_student_id: SID_A, p_email: 'someoneelse@gmail.com' });
-  pass('claim rejects mismatched email', !siErr && !!claimErr, claimErr?.message ?? 'no error');
+  const {data,error} = await tmp.rpc('student_onboarding',{p_student_id:SID_A});
+  pass('second profile refused', !siErr && !error && data?.status==='blocked', error?.message);
 }
 
 // cleanup: delete local profiles + temp auth user

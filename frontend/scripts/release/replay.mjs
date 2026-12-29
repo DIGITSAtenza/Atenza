@@ -29,6 +29,16 @@ export function replay(sql, generate) {
     .map((line) => JSON.parse(line.slice(4)))
   assert.equal(snapshots.length, names.length)
   const final = snapshots.at(-1)
+  // Hosted projects can grant EXECUTE directly to API roles on new public functions.
+  const onboardingAccess = sql(`begin;
+    drop function public.student_onboarding(text,jsonb);
+    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+    ${migration('047_student_onboarding.sql')}
+    select has_function_privilege('anon', 'public.student_onboarding(text,jsonb)', 'execute'),
+           has_function_privilege('authenticated', 'public.student_onboarding(text,jsonb)', 'execute'),
+           has_function_privilege('service_role', 'public.student_onboarding(text,jsonb)', 'execute');
+    rollback;`)
+  assert.equal(onboardingAccess.trim(), 'f|t|f', 'Only authenticated clients should execute student_onboarding')
   /** @type {import('./report.mjs').Entry[]} */
   const entries = names.map((name, index) => ({
     migration: name,
