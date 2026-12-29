@@ -8,16 +8,17 @@ export function LoadingPage() {
 }
 
 export function ProfileUnavailable() {
-  const { scanner, refreshProfile } = useAuth()
-  if (scanner) return <Navigate to="/scan" replace />
+  const { scanner, refreshProfile, savedBeforeFailure } = useAuth()
+  if (scanner && !savedBeforeFailure) return <Navigate to="/scan" replace />
   return <main className="empty-state">
+    {savedBeforeFailure && <p role="status">Your changes were saved. Reconnect to refresh your profile.</p>}
     <p role="status">Cannot verify your profile. Reconnect to continue. Saved scans stay on this device.</p>
-    <button type="button" className="btn btn-primary" onClick={() => void refreshProfile()}>Retry</button>
+    <button type="button" className="btn btn-primary" onClick={() => void refreshProfile(savedBeforeFailure)}>Retry</button>
   </main>
 }
 
 export default function RouteGuard({ children }: { children: ReactNode }) {
-  const { session, loading, profile, profileUnavailable } = useAuth()
+  const { session, loading, profile, profileUnavailable, resetStatus, recovery } = useAuth()
   const location = useLocation()
 
   if (loading) {
@@ -25,6 +26,9 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   }
   if (!session) {
     return <Navigate to="/login" state={{ from: location }} replace />
+  }
+  if (recovery || resetStatus === 'retry' || resetStatus === 'signing-out') {
+    return <Navigate to="/reset-password" replace />
   }
   if (profileUnavailable) return <ProfileUnavailable />
   if (profile === null && session) {

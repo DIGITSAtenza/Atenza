@@ -622,8 +622,7 @@
       "function:atenza_private.register_student(text, jsonb, text)": "ad9ee193e01fc9c98bd489ca5838278aec3469b64127754193d66a68a960de78",
       "function:public.claim_profile(text, text)": "7ca801aaf31375f7a9592535897153265ebd200ed4423bcce3fa9836f0f7587f",
       "function:public.link_google_identity(text, text)": "4792a6367062fcc61252710775c26231e24bc0bbf6f13f3b9923ede158440fd0",
-      "function:public.register_student(text, jsonb)": "6d510c73a6eb5f3cc8cc0c0d3bd47bbb657e1f1a9d88f275da3cfbeea1331dee",
-      "permissions:public.users": "44d0bebfe95136ea6689046668e7742f0ab33a83bd084379fe431cc9a17a858a"
+      "function:public.register_student(text, jsonb)": "6d510c73a6eb5f3cc8cc0c0d3bd47bbb657e1f1a9d88f275da3cfbeea1331dee"
     }
   },
   {
@@ -1212,6 +1211,15 @@
     "checks": {
       "function:public.organization_admin(integer, text, jsonb)": "1054a3a6db3196c5d72df9bc06a3f23d231962db9047a722b261824410ae7586",
       "function:public.student_import(integer, integer, text, jsonb, text, uuid)": "2373e50e4e17086800e8cb4ad1d353377e2e47f6c8fd726e66aa151e00be39e2"
+    }
+  },
+  {
+    "migration": "049_profile_email_permissions.sql",
+    "ordinal": 52,
+    "prerequisite": "048_release_safeguards.sql",
+    "checksum": "163de563bba5c5c70b6c965b0b4ed20f1a37eb92a188a6bb8b6d1dceac4db8af",
+    "checks": {
+      "permissions:public.users": "e7b9f8a5c695e66ae7af7a70f8086a8408dbba68e5927de1fa01307abe22f37b"
     }
   }
 ]

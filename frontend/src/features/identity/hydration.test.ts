@@ -44,11 +44,11 @@ function services(overrides: Partial<IdentityHydrationServices> = {}): IdentityH
   }
 }
 
-async function hydrate(dependencies: IdentityHydrationServices) {
+async function hydrate(dependencies: IdentityHydrationServices, afterSave = false) {
   const publish = vi.fn<(identity: IdentityState, loading: boolean) => void>()
   const hydration = createIdentityHydration(dependencies, publish)
   hydration.setAccount('auth-8', false)
-  await hydration.load('auth-8')
+  await hydration.load('auth-8', afterSave)
   expect(publish.mock.lastCall?.[1]).toBe(false)
   return publish.mock.lastCall?.[0]
 }
@@ -73,6 +73,14 @@ describe('identity hydration', () => {
     await expect(hydrate(dependencies)).resolves.toEqual(emptyIdentity)
     expect(dependencies.cacheScanner).toHaveBeenCalledWith(null)
     expect(dependencies.loadRoles).not.toHaveBeenCalled()
+  })
+
+  it('preserves a confirmed save notice on refresh failure without restoring permissions', async () => {
+    const offline = services({ isOnline: () => false })
+    await expect(hydrate(offline, true)).resolves.toMatchObject({
+      status: 'unavailable', savedBeforeFailure: true, profile: null, roles: [],
+    })
+    expect((await hydrate(offline))?.savedBeforeFailure).toBeUndefined()
   })
 
   it('uses same-user cached scanner coordinates only for temporary failures', async () => {
