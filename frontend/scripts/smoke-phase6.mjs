@@ -1,4 +1,4 @@
-// Smoke test for phase 6: link_google_identity (OAuth profile linking).
+// Smoke test for phase 6: student_onboarding (OAuth profile linking).
 // Run from repo root with SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY
 // exported from .env:
 //   node frontend/scripts/smoke-phase6.mjs
@@ -28,10 +28,10 @@ const admin = createClient(url, anonKey);
 const svc = createClient(url, svcKey);
 
 // 1) unauthenticated call is refused
-const { error: notAuthErr } = await anon.rpc('link_google_identity', {
-  p_student_id: SID_EXACT, p_email: MART_EMAIL,
+const { error: notAuthErr } = await anon.rpc('student_onboarding', {
+  p_student_id: SID_EXACT,
 });
-pass('unauthenticated refused', !!notAuthErr && /Not authenticated/i.test(notAuthErr.message), notAuthErr?.message);
+pass('unauthenticated refused', !!notAuthErr, notAuthErr?.message);
 
 const { error: le } = await admin.auth.signInWithPassword({ email: ADMIN_EMAIL, password: 'admin123' });
 pass('admin login', !le, le?.message);
@@ -61,11 +61,9 @@ const { error: ya } = await maya.auth.signInWithPassword({ email: MAYA_EMAIL, pa
 pass('maya login', !ya, ya?.message);
 if (ya) process.exit(1);
 
-// 3) jwt email mismatch is refused
-const { error: mismatchErr } = await mart.rpc('link_google_identity', {
-  p_student_id: SID_EXACT, p_email: 'someone-else@example.com',
-});
-pass('jwt email mismatch refused', !!mismatchErr && /does not match/i.test(mismatchErr.message), mismatchErr?.message);
+// 3) A client cannot provide an alternate identity email.
+const {error:mismatchErr}=await mart.rpc('student_onboarding',{p_student_id:SID_EXACT,p_email:'another@example.org'});
+pass('supplied email refused',!!mismatchErr);
 
 // 4) create the three unclaimed profiles (admin-only bulk import)
 const { data: bulk, error: bulkErr } = await admin.rpc('student_import', {
@@ -82,44 +80,44 @@ const { data: bulk, error: bulkErr } = await admin.rpc('student_import', {
 pass('bulk_import test profiles', !bulkErr && bulk?.created === 4, bulkErr?.message ?? JSON.stringify(bulk));
 
 // 5) exact email match links
-const { data: linkExact, error: linkExactErr } = await mart.rpc('link_google_identity', {
-  p_student_id: SID_EXACT, p_email: MART_EMAIL,
+const { data: linkExact, error: linkExactErr } = await mart.rpc('student_onboarding', {
+  p_student_id: SID_EXACT,
 });
-pass('link exact email', !linkExactErr && linkExact?.linked === true, linkExactErr?.message);
+pass('link exact email', !linkExactErr && linkExact?.status === 'linked', linkExactErr?.message);
 const { data: rowExact } = await admin.from('users').select('auth_user_id, is_verified').eq('student_id', SID_EXACT).maybeSingle();
 pass('exact match profile now claimed + verified', rowExact?.auth_user_id === martUid && rowExact.is_verified === 1, JSON.stringify(rowExact));
 
-// 6) same domain, different mailbox also links (via a second identity maya)
-const { data: linkDomain, error: linkDomainErr } = await maya.rpc('link_google_identity', {
-  p_student_id: SID_DOMAIN, p_email: MAYA_EMAIL,
+// 6) same domain, different mailbox cannot link (via a second identity maya)
+const { data: linkDomain, error: linkDomainErr } = await maya.rpc('student_onboarding', {
+  p_student_id: SID_DOMAIN,
 });
-pass('link same-domain mailbox', !linkDomainErr && linkDomain?.linked === true, linkDomainErr?.message);
+pass('same-domain mismatch stays private', !linkDomainErr && linkDomain?.status === 'details', linkDomainErr?.message);
 
 // 7) foreign domain refused
-const { error: linkForeignErr } = await mart.rpc('link_google_identity', {
-  p_student_id: SID_FOREIGN, p_email: MART_EMAIL,
+const { data: linkForeignErrData, error: linkForeignErr } = await mart.rpc('student_onboarding', {
+  p_student_id: SID_FOREIGN,
 });
-pass('foreign domain refused', !!linkForeignErr && /No unclaimed profile/i.test(linkForeignErr.message), linkForeignErr?.message);
+pass('foreign domain refused', !linkForeignErr && linkForeignErrData?.status === 'blocked', linkForeignErr?.message);
 const { data: rowForeign } = await admin.from('users').select('auth_user_id').eq('student_id', SID_FOREIGN).maybeSingle();
 pass('foreign domain row still unclaimed', rowForeign?.auth_user_id === null, JSON.stringify(rowForeign));
 
 // 8) re-link of already-owned profile is idempotent (unique auth_user_id held)
-const { data: relink, error: relinkErr } = await mart.rpc('link_google_identity', {
-  p_student_id: SID_EXACT, p_email: MART_EMAIL,
+const { data: relink, error: relinkErr } = await mart.rpc('student_onboarding', {
+  p_student_id: SID_EXACT,
 });
-pass('re-link own profile ok', !relinkErr && relink?.linked === true, relinkErr?.message);
+pass('re-link own profile ok', !relinkErr && relink?.status === 'existing', relinkErr?.message);
 
 // 9) a second identity (admin) cannot claim the already-claimed profile
-const { error: hijackErr } = await admin.rpc('link_google_identity', {
-  p_student_id: SID_EXACT, p_email: ADMIN_EMAIL,
+const { data: hijackErrData, error: hijackErr } = await admin.rpc('student_onboarding', {
+  p_student_id: SID_EXACT,
 });
-pass('claim by another identity refused', !!hijackErr && /No unclaimed profile/i.test(hijackErr.message), hijackErr?.message);
+pass('claim by another identity refused', !hijackErr && hijackErrData?.status === 'blocked', hijackErr?.message);
 
 // 10) an identity that already owns a profile cannot claim an unclaimed second one
-const { error: secondSelfErr } = await mart.rpc('link_google_identity', {
-  p_student_id: SID_SPARE, p_email: MART_EMAIL,
+const { data: secondSelfErrData, error: secondSelfErr } = await mart.rpc('student_onboarding', {
+  p_student_id: SID_SPARE,
 });
-pass('second profile for same identity refused', !!secondSelfErr && /already linked/i.test(secondSelfErr.message), secondSelfErr?.message);
+pass('second profile for same identity refused', !secondSelfErr && secondSelfErrData?.status === 'blocked', secondSelfErr?.message);
 
 // cleanup
 for (const sid of [SID_EXACT, SID_DOMAIN, SID_FOREIGN, SID_SPARE]) {

@@ -55,6 +55,16 @@ try {
   assert.equal(sql('select count(*) from atenza_reviews.student_imports').trim(),'2')
   assert.equal(sql("select count(*) from public.users where student_id='0012345'").trim(),'1')
   console.log('Simultaneous roster imports and retry passed.')
+  const student=randomUUID()
+  sql(`insert into auth.users(id,email,email_confirmed_at) values('${student}','signup@example.org',now())`)
+  const register=()=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${student}';
+    select public.student_onboarding('0023456','{"first_name":"Sam","last_name":"Test","section":"AI11",
+      "year_level":"1st Year","gender":"Female"}')->>'status';
+    select pg_sleep(0.3); commit;`],options)
+  const registrations=await Promise.all([register(),register()])
+  assert.deepEqual(registrations.map(r=>r.stdout.trim()).sort(),['created','existing'])
+  assert.equal(sql("select count(*) from public.memberships m join public.users u on u.id=m.user_id where u.student_id='0023456'").trim(),'1')
+  console.log('Concurrent registration and retry passed.')
   const demote=id=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${actor}';
     select public.organization_admin(1,'demote','{"user":${id},"expected":true,"reason":"Rotation"}');
     select pg_sleep(0.4); commit;`],options)
