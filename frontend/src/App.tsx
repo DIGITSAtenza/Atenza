@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ScanSyncProvider } from './context/ScanSync'
 import { NotificationProvider } from './features/notifications/NotificationProvider'
-import RouteGuard, { AdminGuard, LoadingPage, ManagementGuard, OfficerGuard, ProfileUnavailable } from './components/RouteGuard'
+import RouteGuard, { AdminGuard, LoadingPage, ManagementGuard, OfficerGuard } from './components/RouteGuard'
 import Layout from './components/Layout'
 import RouteTitle from './components/RouteTitle'
 import { FINANCE_ENABLED } from './lib/features'
@@ -35,22 +35,13 @@ const SanctionsPage = lazy(() => import('./views/SanctionsPage'))
 const ArchivePage = lazy(() => import('./views/ArchivePage'))
 const BulkImportPage = lazy(() => import('./views/BulkImportPage'))
 
-/**
- * `/` serves the public landing page to guests and the student dashboard to
- * signed-in users — same behaviour as the Flask `index()` view.
- */
+// Let RouteGuard handle profile hydration and onboarding for every sign-in provider.
 function HomeRoute() {
-  const { profile, loading, profileUnavailable, user } = useAuth()
+  const { session, loading } = useAuth()
   if (loading) {
     return <LoadingPage />
   }
-  if (profileUnavailable) {
-    return <ProfileUnavailable />
-  }
-  if (!profile && user?.app_metadata.provider === 'email') {
-    return <Navigate to="/register" replace />
-  }
-  if (!profile) {
+  if (!session) {
     return <LandingPage />
   }
   return (
