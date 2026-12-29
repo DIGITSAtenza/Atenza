@@ -1111,7 +1111,6 @@
       "execute:public.reserve_org_admin(uuid, integer, uuid, jsonb)": "a483066c5a6e05c420ecc1e47232e0fe3bd5e376c9d207b4558a5eee36ea2859",
       "execute:public.set_membership_admin(integer, integer, boolean)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
       "execute:public.set_organization_active(integer, boolean)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
-      "function:atenza_reviews.finish_org_admin()": "ec124fc2051e02faec34c0e9d68e4d9563648642e39d683759e79a49540af3c2",
       "function:atenza_reviews.guard_admin_profile()": "ba28f60a808dc0fc99edfe1a8f92faab31c1ac3dfc4790ee7249623ce3f438ee",
       "function:atenza_reviews.guard_membership()": "4caf36f749442dacddf730aa807bf9b53af91abe83b4931a229a997587736708",
       "function:public.organization_admin(integer, text, jsonb)": "e0cfd1750604460456d49971eb4cd84c0e03718155dff59f550e92b29d96ca55",
@@ -1121,7 +1120,6 @@
       "index:atenza_reviews.admin_requests.admin_requests_pkey": "5788d591dfde1d968ea11cc6710682fbfd4d6f5202f562a3d29d48253d69c3f4",
       "permissions:atenza_reviews.admin_requests": "cc61aa7664fde5a41729d68be5de57bd5f15b5e80e891226766b8d63adfdd329",
       "table:atenza_reviews.admin_requests": "001e9ee3d664476316cdbd7a9cd11925179777d8cc2a32e476f24455c7ba32fa",
-      "trigger:auth.users.atenza_finish_org_admin": "14e6efe7869dfbc8426c3edb37901138633148b2368c3e293ceeab009d2b7996",
       "trigger:public.memberships.check_org_membership": "cfc0a99518aefa1583e31c2e0cd54f1fad66773bd825a3478f9ba2355b3b9f27",
       "trigger:public.users.check_org_admin_profile": "78fcb1b015706df6eee63a34b6b10b25b8fddbe991a6f95d95179e6465184537"
     }
@@ -1177,6 +1175,18 @@
       "index:atenza_release.registry.registry_pkey": "7070da7a882155bd9b4359d9c3088e5e8800847fe74af0f59a4d2619af97c58e",
       "permissions:atenza_release.registry": "50a7dfcd7b87a72742a0c3fbe89acd216487faf3e799a05a9d0d0f02ad462056",
       "table:atenza_release.registry": "cb1bbd501474466b93ce0f9ad695fb3ae910cab038ff57f43febec30eafb9526"
+    }
+  },
+  {
+    "migration": "046_admin_provisioning_metadata.sql",
+    "ordinal": 49,
+    "prerequisite": "045_release_readiness.sql",
+    "checksum": "219c7d8204a24065dde78600b5749d31e4e6e3dcf6963564d18f9a71b6b436fe",
+    "checks": {
+      "execute:atenza_reviews.link_reserved_admin(uuid, uuid, boolean)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
+      "function:atenza_reviews.finish_org_admin()": "359febaf8ead33361f111dae873e06b57ee6b8afcead196f0e314714b546fd31",
+      "function:atenza_reviews.link_reserved_admin(uuid, uuid, boolean)": "5369abc23c2d2d5641710f27bbaddfedcc012e1f9a572e9422f0b7e7cdf00084",
+      "trigger:auth.users.atenza_finish_org_admin": "d519137070752b7b68227b5a0d23cc2cb5f945c1c56946360f44b59da13131c1"
     }
   }
 ]
