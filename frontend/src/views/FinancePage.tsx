@@ -1,61 +1,10 @@
-import { useReviewRevision } from '../features/attendance-reviews/ReviewProvider'
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { centavos, sumCentavos } from '../lib/finance'
-import { supabase } from '../lib/supabase'
 import { grid2, input } from '../lib/ui'
-
-type Period = {
-  id: string
-  term: 'first' | 'second' | 'summer'
-  year_start: number
-  starts: string
-  ends: string
-  regular: boolean
-  opened: boolean
-  enrolled: boolean
-}
-type Charge = {
-  id: string
-  period_id: string
-  title: string
-  cents: number
-  deadline: string | null
-  kind: 'membership' | 'required' | 'voluntary'
-  effective_on: string
-}
-type Campaign = Charge & {
-  state: 'pending' | 'approved' | 'declined' | 'cancelled'
-  audience: 'participants' | 'everyone'
-  issued: number
-}
-type Summary = {
-  periods: Period[]
-  campaigns: Campaign[]
-  mine: Charge[]
-  events: { id: string; title: string; date: string }[]
-  finance: boolean
-  organizer: boolean
-  today: string
-}
-type Action = 'open' | 'propose' | 'approve' | 'decline' | 'sync'
-const terms = { first: 'First semester', second: 'Second semester', summer: 'Summer' }
-const currency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
-const money = (cents: number) => currency.format(cents / 100)
-const label = (p: Period) => `${terms[p.term]} · ${p.year_start}–${p.year_start + 1}`
-const date = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-PH', { dateStyle: 'medium' })
-const total = (entries: Charge[]) => sumCentavos(entries.map((c) => (c.kind === 'voluntary' ? 0 : c.cents)))
-
-async function load(org: number) {
-  const { data, error } = await supabase
-    .rpc('finance_assessments', { p_org: org, p_action: 'summary', p_data: {} })
-    .returns<Summary>()
-  if (error || !data || !('periods' in data)) {
-    throw new Error('Unable to load finance. Check your connection and organization access, then refresh.')
-  }
-  return data
-}
+import { ActionFeedback } from '../components/ActionFeedback'
+import { AssessmentConfirmation } from '../features/financial-assessments/AssessmentConfirmation'
+import { date, label, money, total } from '../features/financial-assessments/model'
+import { useFinancialAssessments } from '../features/financial-assessments/useFinancialAssessments'
 
 export default function FinancePage() {
   const { profile } = useAuth()
@@ -63,120 +12,8 @@ export default function FinancePage() {
 }
 
 function Finance({ org }: { org: number }) {
-  const revision = useReviewRevision('clearance')
-  const [data, setData] = useState<Summary>()
-  const [selected, setSelected] = useState('')
-  const [busy, setBusy] = useState(true)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    load(org)
-      .then((result) => {
-        if (active) {
-          setData(result)
-        }
-      })
-      .catch((error_: unknown) => {
-        if (active) {
-          setError(error_ instanceof Error ? error_.message : 'Refresh to try again.')
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setBusy(false)
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [org, revision])
-
-  const period =
-    data?.periods.find((p) => p.id === selected) ??
-    data?.periods.find((p) => p.starts <= data.today && p.ends >= data.today) ??
-    data?.periods[0]
-  const mine = data?.mine.filter((c) => c.period_id === period?.id) ?? []
-  const campaigns = data?.campaigns.filter((c) => c.period_id === period?.id) ?? []
-  const events = data?.events.filter((e) => period && e.date >= period.starts && e.date <= period.ends) ?? []
-
-  async function submit(action: Action, campaign?: Campaign, form?: HTMLFormElement) {
-    if (!period || busy) {
-      return
-    }
-    setError('')
-    setMessage('')
-    const payload: Record<string, string | number | undefined> = { period: period.id, campaign: campaign?.id }
-    if (form) {
-      const fields = new FormData(form)
-      for (const key of ['event', 'kind', 'audience', 'deadline']) {
-        payload[key] = String(fields.get(key))
-      }
-      const amount = String(fields.get('amount'))
-      const cents = /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? centavos(amount) : 0
-      if (cents < 1 || cents > 2_147_483_647) {
-        setError('Enter ₱0.01 to ₱21,474,836.47 with at most two decimal places.')
-        return
-      }
-      payload.cents = cents
-    }
-    if (
-      action === 'open' &&
-      !window.confirm(`Open clearance for ${label(period)}? Each eligible student will be charged ₱50 once.`)
-    ) {
-      return
-    }
-    if (campaign) {
-      const verb =
-        action === 'sync'
-          ? 'Check for newly eligible students for'
-          : action === 'approve'
-            ? 'Approve'
-            : 'Decline'
-      if (!window.confirm(`${verb} ${campaign.title} (${money(campaign.cents)}, ${campaign.kind})?`)) {
-        return
-      }
-    }
-    setBusy(true)
-    let saved = false
-    try {
-      const result = await supabase
-        .rpc('finance_assessments', { p_org: org, p_action: action, p_data: payload })
-        .returns<{ issued: number }>()
-      if (result.error || !result.data || !('issued' in result.data)) {
-        if (result.error?.code === '23505') {
-          throw new Error('This collection already exists. Refresh to see it.')
-        }
-        throw new Error(
-          result.error?.code === 'P0001'
-            ? result.error.message
-            : 'Could not confirm the change. Refresh before trying again.',
-        )
-      }
-      saved = true
-      form?.reset()
-      setData(await load(org))
-      setMessage(
-        action === 'propose'
-          ? 'Proposal submitted for finance approval.'
-          : action === 'decline'
-            ? 'Proposal declined.'
-            : campaign?.kind === 'voluntary'
-              ? 'Voluntary contribution approved. No charges issued.'
-              : `New charges issued: ${result.data.issued}.`,
-      )
-    } catch (error_) {
-      setError(
-        saved
-          ? 'Saved. Refresh to see the latest charges.'
-          : error_ instanceof Error
-            ? error_.message
-            : 'Refresh to check the latest changes.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { data, period, mine, campaigns, events, setSelected, submit, pending, confirm,
+    cancel, busy, loading, saving, refresh, recovery, acknowledge, message, error } = useFinancialAssessments(org)
 
   return (
     <div className="campus-task campus-finance">
@@ -185,8 +22,8 @@ function Finance({ org }: { org: number }) {
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={busy}
-          onClick={() => window.location.reload()}
+          disabled={loading || saving}
+          onClick={() => void refresh()}
         >
           Refresh
         </button>
@@ -195,8 +32,20 @@ function Finance({ org }: { org: number }) {
         <Link to="/finance" aria-current="page">My charges</Link>
         <Link to="/finance/desk">Payments &amp; clearance</Link>
       </nav>
-      <div role="status">{busy ? 'Updating finance…' : message}</div>
-      {error && <p role="alert">{error}</p>}
+      <ActionFeedback pending={saving ? 'Saving…' : loading ? 'Refreshing charges…' : undefined}
+        notice={message} error={recovery === 'saved' && error ? message + ' Refresh to see the latest charges.' : error} />
+      {recovery === 'unknown' && <p role="alert">Change unconfirmed. Refresh and check records before trying again.</p>}
+      {recovery === 'review' && (
+        <div className="task-paper">
+          <p>Check whether the change is already listed before submitting again.</p>
+          <button type="button" className="btn btn-ghost" disabled={loading || !!error} onClick={acknowledge}>
+            I checked the records
+          </button>
+        </div>
+      )}
+      {pending && period && (
+        <AssessmentConfirmation command={pending.command} period={period} cancel={cancel} confirm={() => void confirm()} />
+      )}
       {data && !period && <p>No semesters available. Ask your administrator to check enrollment.</p>}
       {data && period && (
         <>
@@ -208,11 +57,7 @@ function Finance({ org }: { org: number }) {
                 <select
                   disabled={busy}
                   value={period.id}
-                  onChange={(e) => {
-                    setSelected(e.target.value)
-                    setMessage('')
-                    setError('')
-                  }}
+                  onChange={e => setSelected(e.target.value)}
                 >
                   {data.periods.map((p) => (
                     <option key={p.id} value={p.id}>
