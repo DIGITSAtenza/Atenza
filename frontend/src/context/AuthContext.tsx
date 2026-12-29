@@ -24,6 +24,7 @@ interface AuthContextValue {
   profile: UserProfile | null
   scanner: ScannerIdentity | null
   profileUnavailable: boolean
+  identityVerified: boolean
   scanVerified: boolean
   roles: string[]
   loading: boolean
@@ -117,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, user, profile, roles, scanner, scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, refreshProfile }}
+      value={{ session, user, profile, roles, scanner, identityVerified: identity.status === 'verified', scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, refreshProfile }}
     >
       <ReviewProvider org={profile?.org_id ?? 0} actor={profile?.id ?? 0} identity={user?.id ?? ''}>
         {children}

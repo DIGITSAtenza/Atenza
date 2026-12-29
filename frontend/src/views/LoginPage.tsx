@@ -1,3 +1,4 @@
+import { useConfirmation } from '../features/student-onboarding/useConfirmation'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
@@ -9,6 +10,7 @@ type Mode = 'signin' | 'forgot'
 
 export default function LoginPage() {
   const { signIn, googleSignIn, recovery, session } = useAuth()
+  const {remaining,resend}=useConfirmation()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
@@ -54,14 +56,10 @@ export default function LoginPage() {
     setError(null)
     setResendSent(false)
     setLoading(true)
-    const { error: resendError } = await supabase.auth.resend({
-      type: 'signup',
-      email: unconfirmedEmail,
-      options: { emailRedirectTo: `${window.location.origin}/login` },
-    })
+    const resendError=await resend(unconfirmedEmail)
     setLoading(false)
     if (resendError) {
-      setError(resendError.message)
+      setError(resendError)
     } else {
       setResendSent(true)
     }
@@ -148,8 +146,8 @@ export default function LoginPage() {
               {unconfirmedEmail && (
                 <div className="flash-message flash-warning">
                   <p style={{ margin: 0 }}>Your email isn&apos;t confirmed yet. Check your inbox, or resend the link:</p>
-                  <button type="button" className="btn btn-link" onClick={() => { void resendConfirmation() }} disabled={loading}>
-                    {resendSent ? <><Check size={16} aria-hidden="true" /> Resent — check your inbox</> : 'Resend confirmation email'}
+                  <button type="button" className="btn btn-link" onClick={() => { void resendConfirmation() }} disabled={loading || remaining>0}>
+                    {remaining ? "Resend in "+remaining+"s" : resendSent ? <><Check size={16} aria-hidden="true" /> Resent — check your inbox</> : 'Resend confirmation email'}
                   </button>
                 </div>
               )}
