@@ -87,7 +87,8 @@ begin
   end if;
   return jsonb_build_object('status',outcome,'user_id',target,'org_id',org);
 end $$;
-revoke all on function public.student_onboarding(text,jsonb) from public,anon;
+-- Supabase may grant service_role EXECUTE directly through default privileges.
+revoke all on function public.student_onboarding(text,jsonb) from public,anon,service_role;
 grant execute on function public.student_onboarding(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;

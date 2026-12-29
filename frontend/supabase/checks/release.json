@@ -1189,7 +1189,7 @@
     "migration": "047_student_onboarding.sql",
     "ordinal": 50,
     "prerequisite": "046_admin_provisioning_metadata.sql",
-    "checksum": "953345fc4033888f8017738f13e77b9b6c97704dbcf0201f23a6ee75bfcc95a4",
+    "checksum": "44521712c8f79823b335f8bd56ef22fd15a835bd47afbeeedf293e7a74324d1b",
     "checks": {
       "column:atenza_private.onboarding_attempts.actor": "00442748d753d85ef151ca1ac8a300587b50b4bf91d95f6f2d4deaef64360729",
       "column:atenza_private.onboarding_attempts.attempted": "936211fc9d1be41f969fdc52c1bb6c9d3dc107c21e6edac358f5701d9dc3873e",

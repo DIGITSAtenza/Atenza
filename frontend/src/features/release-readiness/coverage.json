@@ -246,7 +246,7 @@
   },
   {
     "migration": "047_student_onboarding.sql",
-    "checksum": "953345fc4033888f8017738f13e77b9b6c97704dbcf0201f23a6ee75bfcc95a4",
+    "checksum": "44521712c8f79823b335f8bd56ef22fd15a835bd47afbeeedf293e7a74324d1b",
     "prerequisite": "046_admin_provisioning_metadata.sql"
   }
 ]
