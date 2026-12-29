@@ -41,3 +41,26 @@ The manifest follows `supabase/fresh/chain.mjs`, including base tables, both 009
 ## Adding migrations
 
 Append the new file to the chain, define its prerequisites in application order, and include regression tests. Run `node scripts/test-release.mjs --generate` against the disposable cluster. Review and commit both `supabase/checks/release.json` and `src/features/release-readiness/coverage.json`. Explicitly define evidence for a step with no surviving object changes. CI checks every file, checksum, prerequisite and final fingerprint. Do not edit deployed migration files. After an authorized manual upgrade, regenerate and review the baseline SQL against the new release. It preserves previously recorded application times and refuses changed historical checksums. Fresh installs record application time in the same transaction as schema creation.
+
+## Administrator provisioning after 046
+
+Pause new administrator creation during rollout. Apply 046 after 045 on staging, then generate and review the updated baseline as described above. No Worker change is required. Test one generated address and one custom address. Check that each reservation returns the same profile on retry and has exactly one active administrator membership.
+
+Migration 046 handles both an initial Auth insert and the later server-managed metadata update. It does not bulk-activate older accounts. For a previously interrupted request, a database owner can inspect candidates with this read-only query.
+
+```sql
+select r.org_id, r.login, r.request, a.id as identity_id
+from atenza_reviews.admin_requests r
+join auth.users a on a.raw_app_meta_data->>'atenza_admin_request' = r.request::text
+  and lower(a.email) = lower(r.email)
+where r.profile is null and not r.cancelled and a.email_confirmed_at is not null
+  and not exists (select from public.users u where u.auth_user_id = a.id::text);
+```
+
+Confirm the original administrator still intends to grant this person access to that organization. For one approved pair, the database owner can run the following statement with the reviewed UUIDs. This grants administrator access and records the provisioning event. Never match by email alone or modify Auth metadata to force a match.
+
+```sql
+select atenza_reviews.link_reserved_admin('<request UUID>'::uuid, '<identity UUID>'::uuid);
+```
+
+Verify the returned profile in the organization console. If there is no match or a check fails, stop and review the identity and reservation separately. Do not create another account or retry with a different identity.

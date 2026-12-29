@@ -238,5 +238,10 @@
     "migration": "045_release_readiness.sql",
     "checksum": "82f0eff2b99f309dca2017a2f7810e3d84d5d3d53cd41b720d697e3df33458af",
     "prerequisite": "044_student_import.sql"
+  },
+  {
+    "migration": "046_admin_provisioning_metadata.sql",
+    "checksum": "219c7d8204a24065dde78600b5749d31e4e6e3dcf6963564d18f9a71b6b436fe",
+    "prerequisite": "045_release_readiness.sql"
   }
 ]
