@@ -149,6 +149,8 @@ dialog.modal::backdrop { background:transparent }
 .close { padding:0; width:34px; min-height:34px; font-size:21px; flex:none }
 .settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:24px; align-items:start }
 .settings-card { margin:0 }
+#photoPreviewWrap { flex:none; width:96px; height:96px; border-radius:50%; overflow:hidden }
+#photoPreviewName { min-width:0; overflow-wrap:anywhere }
 .profile-photo img,img.profile-photo { width:96px; aspect-ratio:1; border-radius:50%; object-fit:cover }
 .profile-value { overflow-wrap:anywhere }
 .profile-label { color:var(--muted) }
