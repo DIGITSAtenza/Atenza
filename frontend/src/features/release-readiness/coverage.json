@@ -1,0 +1,242 @@
+[
+  {
+    "migration": "base.sql",
+    "checksum": "3fd186b8807be7c07beb6c3f28cc70ac9df5db3fc97d876c2d29b6bc211ebf39",
+    "prerequisite": null
+  },
+  {
+    "migration": "001_rls_and_functions.sql",
+    "checksum": "bbde2ba0132abfb185e051dea24d55e40d8b577db5431162f8c0f5c594ead355",
+    "prerequisite": "base.sql"
+  },
+  {
+    "migration": "002_admin_and_bulk.sql",
+    "checksum": "1d9af618172a4309682c498d1f888b5f0101642bf51ffb739340938904516ba9",
+    "prerequisite": "001_rls_and_functions.sql"
+  },
+  {
+    "migration": "003_allow_null_password_hash.sql",
+    "checksum": "000a2815ad828db529093298c41725a598dbce8728b24da168255648d8052475",
+    "prerequisite": "002_admin_and_bulk.sql"
+  },
+  {
+    "migration": "004_announcements.sql",
+    "checksum": "45f00453bc1fcf15caf063ed7a228f71eb33beb9730b33fcff964f166569fd80",
+    "prerequisite": "003_allow_null_password_hash.sql"
+  },
+  {
+    "migration": "005_analytics.sql",
+    "checksum": "8178bb9bd1db58565c904e98aa22189c2f9614306b1265930411bb318b3abd7e",
+    "prerequisite": "004_announcements.sql"
+  },
+  {
+    "migration": "006_google_link.sql",
+    "checksum": "e381ff7525d9f4f80c3404d6659c240968ce62f855995d7382d5ffbd34340770",
+    "prerequisite": "005_analytics.sql"
+  },
+  {
+    "migration": "007_role_access.sql",
+    "checksum": "6b92f5d2a7c06a288963dd69c6c6ecc79e42fbc81efaa44ac6ad2705b1b05190",
+    "prerequisite": "006_google_link.sql"
+  },
+  {
+    "migration": "008_one_active_role_per_user.sql",
+    "checksum": "74f4b4c0ee00f584e56b4291e8ac14e6abb09a41c9935d2dc0158a0ef2b2a558",
+    "prerequisite": "007_role_access.sql"
+  },
+  {
+    "migration": "009_attendance_scan_unique.sql",
+    "checksum": "e67bfb832bcb9ae0f9ba4d007ad63677b801d9fd514d728b560d24d91f1bbb1b",
+    "prerequisite": "008_one_active_role_per_user.sql"
+  },
+  {
+    "migration": "009_scan_local_timezone.sql",
+    "checksum": "8c985f3c292437723e86f296752d7db3a18e8acd5af576696e8c96990d4d7cc1",
+    "prerequisite": "009_attendance_scan_unique.sql"
+  },
+  {
+    "migration": "010_offline_sync_and_reviews.sql",
+    "checksum": "2b8f68f76e076aacf69852573d60421a95dee912a4f199475550d4a885e310e2",
+    "prerequisite": "009_scan_local_timezone.sql"
+  },
+  {
+    "migration": "011_scan_owner_required.sql",
+    "checksum": "bca80ffba267e01ae2d1d43b9e8dfe8b86cc4faf2da8c79ada1134fad76bade2",
+    "prerequisite": "010_offline_sync_and_reviews.sql"
+  },
+  {
+    "migration": "012_admin_bulk_delete.sql",
+    "checksum": "68678998f1c0818dab8959428e53a2fecb4cb00a2467b9d8a3f85c43fda6797e",
+    "prerequisite": "011_scan_owner_required.sql"
+  },
+  {
+    "migration": "013_delete_event.sql",
+    "checksum": "fbf4889e71cb019415c88efaa0f41cde66bc788953e2d342e0d1268ca728c20c",
+    "prerequisite": "012_admin_bulk_delete.sql"
+  },
+  {
+    "migration": "014_organizations_foundation.sql",
+    "checksum": "95eca72f318de87f877e795b37b3b8191a73f53e98a8b2571bcc65c84e16489b",
+    "prerequisite": "013_delete_event.sql"
+  },
+  {
+    "migration": "015_memberships.sql",
+    "checksum": "0d7c09c4cd1a011be1fdd3aacbeac3a7a1c587a3ed04e41949816e2d6b196bdc",
+    "prerequisite": "014_organizations_foundation.sql"
+  },
+  {
+    "migration": "016_org_scoped_rls.sql",
+    "checksum": "fda73e91b261a1b1e7a242965a0f75a0d6b9844811296dad868370e36957cd3c",
+    "prerequisite": "015_memberships.sql"
+  },
+  {
+    "migration": "016b_org_scope_rpcs.sql",
+    "checksum": "de23efd1f921da92ecfcc571254e7c9101028b56e06554f2266d3981ba779834",
+    "prerequisite": "016_org_scoped_rls.sql"
+  },
+  {
+    "migration": "017_provisioning.sql",
+    "checksum": "de15eb0099d859e54987042f8cb17dd7c4f5d1132f1ae2dce7f9e512b7ac6cc2",
+    "prerequisite": "016b_org_scope_rpcs.sql"
+  },
+  {
+    "migration": "018_event_gate_admin_tier.sql",
+    "checksum": "38317bb88e8e833fad97eec44588d80867f352dacaf1a5f86fe42f4370d9c564",
+    "prerequisite": "017_provisioning.sql"
+  },
+  {
+    "migration": "019_sanctions.sql",
+    "checksum": "beb624453d2d59ff95e6a770b2edf22163415d283aa05cfddb60a04bb9ac49ad",
+    "prerequisite": "018_event_gate_admin_tier.sql"
+  },
+  {
+    "migration": "021_scan_reconciliation.sql",
+    "checksum": "115dc94dd2ccdf39deba8bc4de7f1f9aea87010a1a2f751320d4ef9e95f28e24",
+    "prerequisite": "019_sanctions.sql"
+  },
+  {
+    "migration": "022_officer_role_self_read.sql",
+    "checksum": "5e08b785fe4c05a1afa7eed108dc3ab8b917e9aedb9b2e6554efc20a4130a728",
+    "prerequisite": "021_scan_reconciliation.sql"
+  },
+  {
+    "migration": "023_read_indexes.sql",
+    "checksum": "ee9a0eca6364273459ae46088f747d640cdba6a4eb290cd9f22111384ccad19e",
+    "prerequisite": "022_officer_role_self_read.sql"
+  },
+  {
+    "migration": "permissions.sql",
+    "checksum": "d5acae61b6306932ca3c8116cb8f724401406ca7897dd16bd465e4a6aeddfe3e",
+    "prerequisite": "023_read_indexes.sql"
+  },
+  {
+    "migration": "024_profile_registration.sql",
+    "checksum": "32019e69e5107aca0bd9c0353af8907942e53c6403ef496cb8acf3c007e1a344",
+    "prerequisite": "permissions.sql"
+  },
+  {
+    "migration": "025_scan_codes.sql",
+    "checksum": "73c574e2093337b4885f4e1fd39c21119eaddf1b51c80845e955ac003a379f7a",
+    "prerequisite": "024_profile_registration.sql"
+  },
+  {
+    "migration": "026_finance_foundations.sql",
+    "checksum": "162d5df4182af111b1198cccc6f984dac0b7a83846538e7b2506982084c87f89",
+    "prerequisite": "025_scan_codes.sql"
+  },
+  {
+    "migration": "027_finance_assessments.sql",
+    "checksum": "da9905cff0687582f82fa79ad1098d3f8a7dbe62920019da500c6f19407a21ed",
+    "prerequisite": "026_finance_foundations.sql"
+  },
+  {
+    "migration": "028_finance_ledger.sql",
+    "checksum": "953e8b17e81261bf0abbad61a9ecb98aeb78fb35b810ebffe2786f2e8cdb3aa2",
+    "prerequisite": "027_finance_assessments.sql"
+  },
+  {
+    "migration": "029_station_verification.sql",
+    "checksum": "b8d539dce819abc1b6ffbdcfd85659499bab324e5f90fe395f69310d42663c79",
+    "prerequisite": "028_finance_ledger.sql"
+  },
+  {
+    "migration": "030_attendance_cases.sql",
+    "checksum": "596e1bc742c4316fa1efd6000efc697fff5eef19e4472fd3d4bf2cd60ae9b146",
+    "prerequisite": "029_station_verification.sql"
+  },
+  {
+    "migration": "031_review_clearance.sql",
+    "checksum": "5b37e35fb4c4066cee527c9373408a69b12cf6938ec1ae28d990949b71c94d51",
+    "prerequisite": "030_attendance_cases.sql"
+  },
+  {
+    "migration": "032_attendance_stations.sql",
+    "checksum": "ef003b85a22f775b2e71edb0a7a50e02c2e1762a306b58a711e1df818c8c00c7",
+    "prerequisite": "031_review_clearance.sql"
+  },
+  {
+    "migration": "033_attendance_release_guards.sql",
+    "checksum": "484225d365403d0b552269e0394eec254b985992cf6b305feae96e50ce2272fd",
+    "prerequisite": "032_attendance_stations.sql"
+  },
+  {
+    "migration": "034_non_digits_clearance.sql",
+    "checksum": "adfc6698505c7272995242cce4d356164fb24837268b5e00e5971ce50dd56a83",
+    "prerequisite": "033_attendance_release_guards.sql"
+  },
+  {
+    "migration": "035_event_creation.sql",
+    "checksum": "e4c513ab67bc9f6692bf476bbc758a79b6097110022bc4717dc79009443bb1c5",
+    "prerequisite": "034_non_digits_clearance.sql"
+  },
+  {
+    "migration": "036_event_lifecycle.sql",
+    "checksum": "fbec3e246ef16f337820fbc500e3ad850f98432c546e669dcfda6d5fe573f953",
+    "prerequisite": "035_event_creation.sql"
+  },
+  {
+    "migration": "037_p0_access_hardening.sql",
+    "checksum": "92e6dea7f13f602eaaa415ee0acb9951784df509389dbded2661df91a0a855cb",
+    "prerequisite": "036_event_lifecycle.sql"
+  },
+  {
+    "migration": "038_p1_integrity_fixes.sql",
+    "checksum": "06bb02e0c4f91a232e792d3270026615f5214286f26917948c86765cd638ecfc",
+    "prerequisite": "037_p0_access_hardening.sql"
+  },
+  {
+    "migration": "039_attendance_reporting.sql",
+    "checksum": "a5206b5e3ab40c4c1065e8aa1b4dc718c86238fc7d24d4cf6b36c58fdfa7c78a",
+    "prerequisite": "038_p1_integrity_fixes.sql"
+  },
+  {
+    "migration": "040_attendance_reviews.sql",
+    "checksum": "1e8eafcffb92b23d5c36e1f09733b2607255d79d23d05baad07dc1dcc8593aec",
+    "prerequisite": "039_attendance_reporting.sql"
+  },
+  {
+    "migration": "041_sanctions.sql",
+    "checksum": "2cfd1e4671807dbff96d4720784fc8b6e78c13d6f1f5f6368a46eb1832ba3fab",
+    "prerequisite": "040_attendance_reviews.sql"
+  },
+  {
+    "migration": "042_attendance_stations.sql",
+    "checksum": "6f8fbb560f6dbbe07d6fe4ebd465f9eddd836294faa0a04779679df3988e839d",
+    "prerequisite": "041_sanctions.sql"
+  },
+  {
+    "migration": "043_organization_administration.sql",
+    "checksum": "f0abd645120ee22a76aecdd72ab713382ffc6f4eba7bb09520b6e5920713f1df",
+    "prerequisite": "042_attendance_stations.sql"
+  },
+  {
+    "migration": "044_student_import.sql",
+    "checksum": "3216bd59fc4a8014748f7450f323cb88f3e9b1bb51619235eda54748ee0a13bd",
+    "prerequisite": "043_organization_administration.sql"
+  },
+  {
+    "migration": "045_release_readiness.sql",
+    "checksum": "82f0eff2b99f309dca2017a2f7810e3d84d5d3d53cd41b720d697e3df33458af",
+    "prerequisite": "044_student_import.sql"
+  }
+]

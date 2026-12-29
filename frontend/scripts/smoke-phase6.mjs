@@ -68,15 +68,18 @@ const { error: mismatchErr } = await mart.rpc('link_google_identity', {
 pass('jwt email mismatch refused', !!mismatchErr && /does not match/i.test(mismatchErr.message), mismatchErr?.message);
 
 // 4) create the three unclaimed profiles (admin-only bulk import)
-const { data: bulk, error: bulkErr } = await admin.rpc('bulk_import_profiles', {
+const { data: bulk, error: bulkErr } = await admin.rpc('student_import', {
+    p_org: (await admin.rpc('current_org_id')).data,
+    p_actor: (await admin.rpc('current_profile_id')).data,
+    p_request: crypto.randomUUID(), p_file: 'smoke-phase6.csv', p_action: 'commit',
   p_rows: [
-    { student_id: SID_EXACT,   last_name: 'Smoke', first_name: 'Exact',   section: 'AI11', year_level: '1st Year', gender: 'Female', email: MART_EMAIL },
-    { student_id: SID_DOMAIN,  last_name: 'Smoke', first_name: 'Domain',  section: 'AI11', year_level: '1st Year', gender: 'Male',   email: 'somebody@digits.edu.ph' },
-    { student_id: SID_FOREIGN, last_name: 'Smoke', first_name: 'Foreign', section: 'AI11', year_level: '1st Year', gender: 'Male',   email: 'somebody@gmail.com' },
-    { student_id: SID_SPARE,   last_name: 'Smoke', first_name: 'Spare',   section: 'AI11', year_level: '1st Year', gender: 'Female', email: 'spare@digits.edu.ph' },
+    { decision: 'create', student_id: SID_EXACT,   last_name: 'Smoke', first_name: 'Exact',   section: 'AI11', year_level: '1st Year', gender: 'Female', email: MART_EMAIL },
+    { decision: 'create', student_id: SID_DOMAIN,  last_name: 'Smoke', first_name: 'Domain',  section: 'AI11', year_level: '1st Year', gender: 'Male',   email: 'somebody@digits.edu.ph' },
+    { decision: 'create', student_id: SID_FOREIGN, last_name: 'Smoke', first_name: 'Foreign', section: 'AI11', year_level: '1st Year', gender: 'Male',   email: 'somebody@gmail.com' },
+    { decision: 'create', student_id: SID_SPARE,   last_name: 'Smoke', first_name: 'Spare',   section: 'AI11', year_level: '1st Year', gender: 'Female', email: 'spare@digits.edu.ph' },
   ],
 });
-pass('bulk_import test profiles', !bulkErr && bulk?.inserted === 4, bulkErr?.message ?? JSON.stringify(bulk));
+pass('bulk_import test profiles', !bulkErr && bulk?.created === 4, bulkErr?.message ?? JSON.stringify(bulk));
 
 // 5) exact email match links
 const { data: linkExact, error: linkExactErr } = await mart.rpc('link_google_identity', {
