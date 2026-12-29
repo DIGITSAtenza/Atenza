@@ -69,6 +69,13 @@
   margin: 6px 0 12px;
   font: inherit;
 }
+.ledger select {
+  appearance: auto;
+  min-height: 44px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
 .ledger form,
 .ledger .fields {
   display: grid;

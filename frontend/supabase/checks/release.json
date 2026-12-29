@@ -1109,7 +1109,6 @@
       "execute:public.set_organization_active(integer, boolean)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
       "function:atenza_reviews.guard_admin_profile()": "ba28f60a808dc0fc99edfe1a8f92faab31c1ac3dfc4790ee7249623ce3f438ee",
       "function:atenza_reviews.guard_membership()": "4caf36f749442dacddf730aa807bf9b53af91abe83b4931a229a997587736708",
-      "function:public.organization_admin(integer, text, jsonb)": "e0cfd1750604460456d49971eb4cd84c0e03718155dff59f550e92b29d96ca55",
       "function:public.reserve_org_admin(uuid, integer, uuid, jsonb)": "a487097f57f2685472b2f4ef91f0993c29cd20d770ac0d35fd1e6357b81ee62d",
       "index:atenza_reviews.admin_requests.admin_requests_login_key": "7b2f971aea0dc29f54cc561cb2b85c472566f33ae52d0d2234be2a668e9d3aa6",
       "index:atenza_reviews.admin_requests.admin_requests_open": "5476110a7b3bd5d0eb2beb0954d6505b7900bc4a0cf54e83c30f70ef630fa901",
@@ -1136,7 +1135,6 @@
       "constraint:atenza_reviews.student_imports.student_imports_pkey": "8fa55856efb9e77cd6c4a50ddb98523f2f90671a206a16dde5a18f90b8b467d4",
       "execute:public.bulk_import_profiles(jsonb)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
       "execute:public.student_import(integer, integer, text, jsonb, text, uuid)": "e22f219dfce1d5c1008841b7bae7dbdb7ee6ebc72b3b7aa9df03219a5e847f37",
-      "function:public.student_import(integer, integer, text, jsonb, text, uuid)": "a4e74a08a9ed2f099bd45f590903b16a31d2dfc32c2af462c04ab216633e6ee3",
       "index:atenza_reviews.student_imports.student_import_history": "f885b30c44d93e2c3f22f0d7f248d881c046743fb0f69640bd6ad7fc71282733",
       "index:atenza_reviews.student_imports.student_imports_pkey": "ff142bf1959f16e0eba2d754eac7569d980d793d38061e321a33b117436aa917",
       "permissions:atenza_reviews.student_imports": "506e3d21b13d4960f910d513e41d3a0d9d8f77351faf3049dfa94edc2c6be659",
@@ -1204,6 +1202,16 @@
       "index:atenza_private.onboarding_attempts.onboarding_recent": "91bd0363c71a5343a6e153596d6be9b6c2948cf7989459ebabc06b6a5d1ebf50",
       "permissions:atenza_private.onboarding_attempts": "b07100c06882dc03b3fa5c1400fb70f8b3d9b2ef9a94ae84051f95bf2d19c719",
       "table:atenza_private.onboarding_attempts": "a5c920246684ac662dc0b83acf40aebcad75f2c7fabaf3ef6825a007ddfdfd9f"
+    }
+  },
+  {
+    "migration": "048_release_safeguards.sql",
+    "ordinal": 51,
+    "prerequisite": "047_student_onboarding.sql",
+    "checksum": "da4344081eafc854ac2e7b80f873cb45e71283d777fa23a5a6f772f0443c10a9",
+    "checks": {
+      "function:public.organization_admin(integer, text, jsonb)": "1054a3a6db3196c5d72df9bc06a3f23d231962db9047a722b261824410ae7586",
+      "function:public.student_import(integer, integer, text, jsonb, text, uuid)": "2373e50e4e17086800e8cb4ad1d353377e2e47f6c8fd726e66aa151e00be39e2"
     }
   }
 ]

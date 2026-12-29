@@ -14,7 +14,7 @@ import { confirmLedgerCommand, prepareLedgerCommand } from './commands'
 
 interface LedgerDeskProps {
   view: View
-  send: (commands: Command[]) => Promise<void>
+  send: (commands: Command[], onSaved?: (entryId: string) => void) => Promise<void>
   fail: (message: string) => void
 }
 
@@ -30,6 +30,8 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
   )
   const [period, setPeriod] = useState(view.open[0] ?? view.periods[0] ?? '')
   const [receipt, setReceipt] = useState<Transaction>()
+  const [lastPayment, setLastPayment] = useState<{ id: string; change: number }>()
+  const payment = history.find((row) => row.id === lastPayment?.id && row.student === selected)
   const [search, setSearch] = useState('')
   const [batch, setBatch] = useState<string[]>([])
   const [preview, setPreview] = useState<Command[]>([])
@@ -73,12 +75,28 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
   }
   const handleSubmit = (event: FormEvent<HTMLFormElement>, action: string) => {
     event.preventDefault()
+    const form = event.currentTarget
     void prepareLedgerCommand({
-      form: new FormData(event.currentTarget), action, accounts, account, student, period, available,
+      form: new FormData(form), action, accounts, account, student, period, available,
     }).then((prepared) => {
-      confirmLedgerCommand(prepared, window.confirm, dispatch)
+      if (!form.isConnected) { return }
+      confirmLedgerCommand(prepared, window.confirm, (command) => {
+        void send([command], (id) => {
+          form.reset()
+          setLastPayment(action === 'cash' ? { id, change: prepared.changeCents ?? 0 } : undefined)
+        })
+      })
     }).catch((error: unknown) => {
       fail(error instanceof Error ? error.message : 'Unable to prepare this ledger action.')
+    })
+  }
+
+  function closeReceipt() {
+    setReceipt(undefined)
+    requestAnimationFrame(() => {
+      if (receipt) {
+        document.getElementById('receipt-' + receipt.id)?.focus()
+      }
     })
   }
 
@@ -124,8 +142,14 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
           </label>
         </div>
       )}
+      {!receipt && tab === 'Accounts' && payment && lastPayment && (
+        <div className="line no-print">
+          <span>Last payment · {money(payment.cents)} · Change {money(lastPayment.change)}</span>
+          <button id={'receipt-' + payment.id} type="button" onClick={() => setReceipt(payment)}>View receipt</button>
+        </div>
+      )}
       {receipt ? (
-        <LedgerReceipt receipt={receipt} accounts={accounts} onBack={() => setReceipt(undefined)} />
+        <LedgerReceipt receipt={receipt} accounts={accounts} onBack={closeReceipt} />
       ) : (
         <>
           {tab === 'Accounts' && (

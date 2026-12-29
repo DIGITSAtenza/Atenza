@@ -92,7 +92,7 @@ export function validate(lines: Line[], map: Mapping, progress: (n: number) => v
         issues.push('Shorten ' + key + ' to 254 characters')
       }
     }
-    if (cells.some((c) => formula.test(c))) {
+    if (cells.some((c, index) => formula.test(c) && !(index === map.contact && /^[+]639[0-9]{9}$/.test(c)))) {
       issues.push('Replace formula-like cells with plain values')
     }
     if (!/^\d{7}$/.test(values.student_id)) {

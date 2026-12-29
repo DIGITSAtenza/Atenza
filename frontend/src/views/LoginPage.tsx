@@ -156,7 +156,7 @@ export default function LoginPage() {
                 <button type="submit" className="btn btn-primary" disabled={loading}>
                   {loading ? 'Signing in…' : 'Sign in'}
                 </button>
-                <Link to="/register-email" className="auth-register">
+                <Link to="/register" className="auth-register">
                   Don&apos;t have an account? <span>Register</span>
                 </Link>
               </div>

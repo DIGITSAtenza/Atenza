@@ -401,6 +401,13 @@ describe('auth, scan extensions, body limits, and super-admin provisioning', () 
     vi.stubGlobal('fetch',retry)
     expect((await send()).status).toBe(200)
     expect(retry).toHaveBeenCalledTimes(3)
+    for (const [code, message] of [['email_exists', 'Email already registered'], ['weak_password', 'stronger password']]) {
+      vi.stubGlobal('fetch', stubFetchQueue([...auth(), jsonResponse(pending),
+        jsonResponse({ error_code: code, msg: 'private error' }, 422), jsonResponse(pending)]))
+      const response = await send()
+      expect(response.status).toBe(409)
+      expect(await response.text()).toContain(message)
+    }
     vi.stubGlobal('fetch',stubFetchQueue([...auth(),jsonResponse(pending),jsonResponse({message:'failed'},400),jsonResponse(pending)]))
     expect((await send()).status).toBe(409)
   })

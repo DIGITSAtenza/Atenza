@@ -146,7 +146,7 @@ export default function ResetPasswordPage() {
 
           <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Link to="/login" className="btn btn-ghost" style={{ flex: 1 }}>← Back to Login</Link>
-            <Link to="/register-email" className="btn btn-ghost" style={{ flex: 1 }}>Create Account</Link>
+            <Link to="/register" className="btn btn-ghost" style={{ flex: 1 }}>Create Account</Link>
           </div>
 
           <div className="flash-message flash-warning" style={{ marginTop: 18, marginBottom: 0 }}>

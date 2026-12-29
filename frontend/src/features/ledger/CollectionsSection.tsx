@@ -1,3 +1,4 @@
+import { LocalTime } from '../../components/LocalTime'
 import { sum } from '../../../../shared/ledger'
 import type { Command } from '../../../../shared/ledger'
 import { createToken, money, personName } from './format'
@@ -67,7 +68,7 @@ export function CollectionsSection({
             {entry.ref || personName(accounts, entry.actor)}
           </label>
           <p>
-            {entry.note} · {entry.at}
+            {entry.note} · <LocalTime value={entry.at} />
           </p>
           <EvidenceAction entry={entry} onDispatch={onDispatch} />
           {isFinance && (

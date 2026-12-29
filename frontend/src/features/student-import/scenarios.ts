@@ -7,6 +7,7 @@ export async function verifyImports(db: PGlite, admin: string, student: string) 
   const base = {
     student_id: '0012345',
     first_name: 'Ana',
+    contact: '+639171234567',
     last_name: 'Test',
     section: 'AI11',
     gender: 'F',
@@ -35,6 +36,7 @@ export async function verifyImports(db: PGlite, admin: string, student: string) 
   await login(student)
   await expect(run('history')).rejects.toThrow()
   await login(admin)
+  expect(await run('preview', [{ ...base, contact: '+639171234567+1' }])).toMatchObject({ statuses: ['invalid'] })
   await expect(run('preview', [base], request, 2)).rejects.toThrow()
   await expect(db.query("select public.bulk_import_profiles('[]')")).rejects.toThrow()
   expect(await run('preview', [base, base, { ...cross, email: 'wrong@example.org' }])).toMatchObject({

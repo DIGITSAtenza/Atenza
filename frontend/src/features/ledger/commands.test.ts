@@ -36,6 +36,7 @@ describe('ledger command preparation', () => {
       student: account.person.id, period: item.period, available: item.available,
     })
     expect(prepared.command).toMatchObject({ action: 'cash', cents: item.available, debt: item.id })
+    expect(prepared.changeCents).toBe(100)
     expect(prepared.confirmation).toContain(`₱${(item.available / 100).toFixed(2)}`)
   })
 

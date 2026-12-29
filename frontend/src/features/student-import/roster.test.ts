@@ -44,3 +44,15 @@ it('rejects formulas, malformed files and exceeded limits', async () => {
   await expect(parse(file('x'.repeat(5 * 1024 * 1024 + 1)))).rejects.toThrow()
   await expect(parse(new File(['a'], 'test.xls'))).rejects.toThrow()
 })
+
+it('allows a Philippine mobile number only in the contact column', () => {
+  const map = mapping([...headers, 'Phone'])
+  const row = (phone: string, surname = 'Santos') => {
+    const cells = [...student, phone]
+    cells[1] = surname
+    return validate([{ number: 2, cells }], map)[0].issues
+  }
+  expect(row('+639171234567')).toEqual([])
+  expect(row('+639171234567+1')).toContain('Replace formula-like cells with plain values')
+  expect(row('', '+639171234567')).toContain('Replace formula-like cells with plain values')
+})
