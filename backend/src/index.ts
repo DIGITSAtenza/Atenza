@@ -529,16 +529,26 @@ export function createApp() {
       })
     try {
       let result = await reserve()
+      let guidance = 'Provisioning incomplete. Retry with the same details or cancel the pending request.'
       if (!result.user_id) {
         try {
           await createAuthUser(c.env, {email:result.email,password,adminRequest:request})
-        } catch {
+        } catch (error) {
           // Auth may have committed before its response was lost. Read the durable outcome.
+          if (error instanceof SupabaseError) {
+            if (error.code === 'email_exists' || error.code === 'user_already_exists') {
+              guidance = 'Email already registered. Cancel the pending request and add the existing account.'
+            } else if (error.code === 'weak_password') {
+              guidance = 'Choose a stronger password and retry the pending request.'
+            } else if (error.status === 429) {
+              guidance = 'Too many attempts. Wait a few minutes and retry the pending request.'
+            }
+          }
         }
         result = await reserve()
       }
       if (result.user_id) { return c.json({ok:true,...result}) }
-      return c.json({error:'Provisioning incomplete. Retry with the same details or cancel the pending request.'},409)
+      return c.json({ error: guidance }, 409)
     } catch {
       return c.json({error:'Cannot confirm provisioning. Refresh and check organization access and pending requests.'},409)
     }

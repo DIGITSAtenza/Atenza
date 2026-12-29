@@ -1,8 +1,9 @@
+import { ActionFeedback } from '../components/ActionFeedback'
 import { useReviewRevision, useReviews } from '../features/attendance-reviews/ReviewProvider'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { createToken, isoNow, roleLabel } from '../features/ledger/format'
+import { createToken, isoNow, money, roleLabel } from '../features/ledger/format'
 import { createLedgerCommandFlow } from '../features/ledger/commands'
 import { LedgerDesk } from '../features/ledger/LedgerDesk'
 import { apiRequest } from '../lib/api'
@@ -52,7 +53,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
     setStatus('')
   }
 
-  async function send(commands: Command[]) {
+  async function send(commands: Command[], onSaved?: (entryId: string) => void) {
     if (!view || busy || !commands.length) {
       return
     }
@@ -60,7 +61,9 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
     setStatus('')
     setBusy(true)
     try {
+      let entryId = ''
       const next = await submitCommands(commands, view.revision, async (request, batch, revision) => {
+        entryId = request + ':1'
         if (demo) {
           const nextBook = structuredClone(sample)
           batch.forEach((command, index) => post(nextBook, view.p.id, command, `${request}:${index + 1}`, isoNow()))
@@ -74,9 +77,11 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
       })
       setView(next)
       if (!demo) { reviews.financialChange('') }
-      setStatus(
-        `Recorded ${commands.length} ${commands[0].action} ${commands.length === 1 ? 'entry' : 'entries'}. See Activity for details.`,
-      )
+      const entry = next.history.find((row) => row.id === entryId)
+      setStatus(entry?.action === 'cash'
+        ? 'Cash payment recorded · ' + money(entry.cents) + ' · ' + entry.student
+        : 'Saved ' + commands.length + (commands.length === 1 ? ' entry.' : ' entries.') + ' See Activity for details.')
+      onSaved?.(entryId)
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : 'Unable to save. Refresh and check Activity.')
     } finally {
@@ -97,7 +102,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
             <p>Sample data only. Switch roles to continue a transaction. Reload to reset.</p>
             <label>
               Act as
-              <select value={view.p.id} onChange={(e) => switchTo(e.target.value)}>
+              <select disabled={busy} value={view.p.id} onChange={(e) => switchTo(e.target.value)}>
                 {sample.people.map((person) => (
                   <option key={person.id} value={person.id}>
                     {roleLabel(person)} · {person.name}
@@ -125,8 +130,7 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
           Refresh records
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
-      <div role="status">{busy ? 'Saving…' : status}</div>
+      <ActionFeedback error={error} notice={status} pending={busy ? 'Saving…' : undefined} />
       {view && (
         <fieldset disabled={busy}>
           <LedgerDesk key={`${org ?? 'demo'}:${view.p.id}`} view={view} send={send} fail={setError} />

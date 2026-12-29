@@ -1,3 +1,5 @@
+import { Pagination } from '../components/Pagination'
+import { LocalTime } from '../components/LocalTime'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -70,7 +72,7 @@ function Console({ org, actor }: { org: number; actor: number }) {
         {!history.length && !failed && <p>No completed imports.</p>}
         {history.map((h) => (
           <p key={h.at}>
-            <strong>{h.file}</strong> · {h.actor} · {new Date(h.at).toLocaleString()}
+            <strong>{h.file}</strong> · {h.actor} · <LocalTime value={h.at} />
             <br />
             {h.counts.created} created · {h.counts.linked} memberships added · {h.counts.skipped} skipped
           </p>
@@ -407,25 +409,8 @@ function ImportSteps({
             </table>
           </div>
           <div className="action-buttons">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={!page}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page + 1} of {Math.ceil(visible.length / 50)}
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={(page + 1) * 50 >= visible.length}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </button>
+            {visible.length === 0 && <p role="status">No rows match this filter.</p>}
+            <Pagination page={page} pages={Math.ceil(visible.length / 50)} onChange={setPage} />
             {!result && (
               <button
                 type="button"

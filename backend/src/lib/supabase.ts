@@ -18,10 +18,11 @@ function baseUrl(env: Env): string {
 
 async function readError(response: Response): Promise<{ message: string; code?: string }> {
   try {
-    const data = await response.json<{ message?: unknown; msg?: unknown; error_description?: unknown; error?: unknown; hint?: unknown; code?: unknown }>()
+    const data = await response.json<{ message?: unknown; msg?: unknown; error_description?: unknown; error?: unknown; hint?: unknown; error_code?: unknown; code?: unknown }>()
     const message =
       data.message ?? data.msg ?? data.error_description ?? data.error ?? data.hint
-    const code = typeof data.code === 'string' ? data.code : undefined
+    const rawCode = data.error_code ?? data.code
+    const code = typeof rawCode === 'string' ? rawCode : undefined
     if (message) {
       return { message: String(message), code }
     }

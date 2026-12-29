@@ -654,7 +654,7 @@ export default function Preview() {
                       setUnread(true)
                       setChosen([])
                       setFilter('All')
-                      navigate('Home')
+                      setPage('Home')
                     }}
                   >
                     {roles.map((r) => (

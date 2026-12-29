@@ -1,3 +1,4 @@
+import { LocalTime } from '../../components/LocalTime'
 import { isPayment } from '../../../../shared/ledger'
 import type { Command } from '../../../../shared/ledger'
 import { exportActivityExcel } from './files'
@@ -63,13 +64,13 @@ export function ActivitySection({
             {NON_MONETARY_ACTIONS.has(entry.action) ? '' : ` ${money(entry.cents)}`}
           </strong>
           <p>
-            {entry.at} · {personName(accounts, entry.actor)} · {entry.note} {entry.ref}{' '}
+            <LocalTime value={entry.at} /> · {personName(accounts, entry.actor)} · {entry.note} {entry.ref}{' '}
             {entry.pending ? '· Pending verification' : ''} {entry.approved ? '· Approved' : ''}
           </p>
           <small>{entry.id}</small>
           {isPayment(entry) && (
             <div>
-              <button type="button" onClick={() => onSelectReceipt(entry)}>
+              <button id={'receipt-' + entry.id} type="button" onClick={() => onSelectReceipt(entry)}>
                 Receipt
               </button>
               {isFinance && entry.student !== actorId && entry.action !== 'import' && (
