@@ -88,6 +88,22 @@ export function replay(sql, generate) {
   const uid = '00000000-0000-4000-8000-000000000001'
   sql(`insert into public.users(student_id,first_name,last_name,section,year_level,gender,org_id,auth_user_id,is_active,is_verified,is_admin,is_super_admin)
     values('ADMIN001','Release','Test','N/A','N/A','N/A',1,'${uid}',1,1,1,true)`)
+  const provisioning = sql(`
+    begin;
+    set local role service_role;
+    select public.reserve_org_admin('${uid}',1,'00000000-0000-4000-8000-000000000002',
+      '{"first":"Test","last":"Admin"}')->>'email';
+    reset role;
+    insert into auth.users(id,email,raw_app_meta_data)
+      values('00000000-0000-4000-8000-000000000003','admin002@digits.edu.ph','{}');
+    update auth.users set raw_app_meta_data='{"atenza_admin_request":"00000000-0000-4000-8000-000000000002"}'
+      where id='00000000-0000-4000-8000-000000000003';
+    update auth.users set email_confirmed_at=now() where id='00000000-0000-4000-8000-000000000003';
+    select count(*) from atenza_reviews.admin_requests r join public.memberships m
+      on m.user_id=r.profile and m.org_id=r.org_id where m.is_admin and m.status='active';
+    rollback;
+  `)
+  assert.deepEqual(provisioning.trim().split(/\r?\n/), ['admin002@digits.edu.ph', '1'])
   const dashboard = sql(`set role authenticated; set test.uid='${uid}';select public.release_readiness()`)
   assert.ok(!dashboard.includes('function:') && !dashboard.includes('ADMIN001'))
   /** @type {{coverage:{failures:number}[],unexpected:number}} */
