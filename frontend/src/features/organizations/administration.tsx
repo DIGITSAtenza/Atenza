@@ -1,3 +1,4 @@
+import { ActionFeedback } from '../../components/ActionFeedback'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import Modal from '../../components/Modal'
 import { apiRequest } from '../../lib/api'
@@ -140,8 +141,10 @@ export function useOrganizations(id:number|null) {
   const disabled=busy||loading
   function dismiss() { if (!disabled) { ask(undefined) } }
   const feedback=<>
-    {error && <div className="flash-message flash-danger" role="alert">{error} <button type="button" className="btn btn-sm" disabled={disabled} onClick={()=>{setError('');void load()}}>Refresh</button></div>}
-    {notice && <div className="flash-message flash-success" role="status">{notice}</div>}
+    <ActionFeedback error={error} notice={notice} recovery={
+      <button type="button" className="btn btn-sm" disabled={disabled}
+        onClick={() => { setError(''); void load() }}>Refresh</button>
+    } />
     {dialog && <Modal titleId="org-confirm" dismiss={dismiss}>
       <form className="modal-content case-list" onSubmit={e=>{
         e.preventDefault()

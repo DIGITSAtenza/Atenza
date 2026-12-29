@@ -74,14 +74,16 @@ function AppRouter() {
           <Route path="/" element={<HomeRoute />} />
           {FINANCE_ENABLED && (
             <>
-              <Route path="/finance/test" element={<LedgerPage demo />} />
+              {(import.meta.env.DEV || import.meta.env.PUBLIC_STAGING === 'true') && (
+                <Route path="/finance/test" element={<LedgerPage demo />} />
+              )}
               <Route path="/finance/desk" element={<RouteGuard><Layout><LedgerPage /></Layout></RouteGuard>} />
               <Route path="/finance" element={<RouteGuard><Layout><FinancePage /></Layout></RouteGuard>} />
             </>
           )}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/register-email" element={<RegisterPage />} />
+          <Route path="/register-email" element={<Navigate to="/register" replace />} />
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/link-profile" element={<LinkProfilePage />} />

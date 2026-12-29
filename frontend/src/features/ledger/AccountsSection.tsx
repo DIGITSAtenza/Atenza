@@ -163,7 +163,7 @@ export function AccountsSection({
         )}
       </section>
       {(own || isFinance || isRep) && account.items.length > 0 && (
-        <section className="admin-section no-print" key={student}>
+        <section className="admin-section no-print" key={student + ':' + period}>
           <h2>
             {own ? 'Submit GCash transfer' : isRep ? 'Record pending collection' : 'Collect cash'}
           </h2>

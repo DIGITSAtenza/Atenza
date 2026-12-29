@@ -1,3 +1,4 @@
+import { LocalTime } from '../components/LocalTime'
 import { apiConfigured } from '../lib/api'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -55,8 +56,8 @@ function OrganizationDetail({id}:{id:number}) {
       setFirstName('')
       setLastName('')
       setMiddleInitial('')
+      setPassword('')
     })
-    setPassword('')
   }
 
   function addMember(e:React.FormEvent) {
@@ -99,7 +100,7 @@ function OrganizationDetail({id}:{id:number}) {
       {org && !org.admins && <p role="status">No active administrator. Add one before adding regular members.</p>}
       {org?.pending.map(item=><div key={item.request} className="task-paper">
         <strong>Incomplete administrator request · {item.login}</strong>
-        <p>{item.created} · Refresh to check completion. Cancel an abandoned request before starting over.</p>
+        <p><LocalTime value={item.created} /> · Refresh to check completion. Cancel an abandoned request before starting over.</p>
         <button type="button" className="btn btn-ghost" disabled={blocked} onClick={()=>cancel(org,item.request,item.login)}>Cancel request</button>
       </div>)}
 
@@ -250,7 +251,7 @@ function OrganizationDetail({id}:{id:number}) {
         {!org?.history.length && <p>No activity recorded.</p>}
         <ol className="case-list">
           {org?.history.map((entry,index)=><li key={index}>
-            <strong>{entry.action.replace(/^org_/,'').replaceAll('_',' ')}</strong> · {entry.actor} · {entry.at}
+            <strong>{entry.action.replace(/^org_/,'').replaceAll('_',' ')}</strong> · {entry.actor} · <LocalTime value={entry.at} />
             <p>{entry.details}</p>
           </li>)}
         </ol>

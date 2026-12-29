@@ -8,6 +8,7 @@ import type { Account } from './format'
 export interface PreparedLedgerCommand {
   command: Command
   confirmation: string
+  changeCents?: number
 }
 
 export function confirmLedgerCommand(
@@ -70,6 +71,7 @@ export async function prepareLedgerCommand({ form, action, accounts, account, st
     : { action, student, period, debt: item, target, cents: appliedCents, ref: field('ref'), note, proof }
   return {
     command,
+    changeCents: change,
     confirmation: formatLedgerConfirmation({
       action, studentName, targetId: target, targetName: target ? personName(accounts, target) : '',
       period, appliedCents, changeCents: change,

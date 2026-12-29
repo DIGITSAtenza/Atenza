@@ -16,7 +16,7 @@ export default function LandingPage() {
       <p>Get your QR code, check in at campus events, and keep your attendance history in one place.</p>
       <div className="header-actions">
         <Link to="/login" className="btn btn-primary">Sign in <ArrowRight /></Link>
-        <Link to="/register-email" className="btn btn-ghost">Create account</Link>
+        <Link to="/register" className="btn btn-ghost">Create account</Link>
       </div>
     </section>
     <section className="steps" aria-label="How it works">

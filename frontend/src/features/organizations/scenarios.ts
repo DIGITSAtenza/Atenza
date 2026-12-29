@@ -16,6 +16,9 @@ export async function verifyOrganizations(db:PGlite,admin:string,other:string) {
     select setval(pg_get_serial_sequence('public.users','id'),100);
   `)
   await login(other)
+  for (const action of ['add', 'remove', 'promote', 'demote']) {
+    await expect(command(action, {}, 2)).rejects.toThrow(/Not authorized/)
+  }
   await expect(command('read')).rejects.toThrow()
   await expect(command('add',{student:'2026001',admin:true})).rejects.toThrow()
   await login(admin)

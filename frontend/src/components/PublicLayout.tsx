@@ -12,7 +12,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           <div className="nav-guest-actions">
             <ThemeToggle />
             <NavLink to="/login" className="nav-link">Sign in</NavLink>
-            <NavLink to="/register-email" className="btn btn-primary">Register</NavLink>
+            <NavLink to="/register" className="btn btn-primary">Register</NavLink>
           </div>
         </div>
       </nav>

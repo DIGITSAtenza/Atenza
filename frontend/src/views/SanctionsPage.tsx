@@ -1,3 +1,4 @@
+import { ActionFeedback } from '../components/ActionFeedback'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -93,9 +94,10 @@ function Workspace(scope:Scope) {
         {FINANCE_ENABLED && <Link className="btn btn-ghost" to="/finance/desk">Finance desk</Link>}
       </div>
     </section>
-    {error && <p role="alert" className="flash-message flash-danger">{error}</p>}
-    {notice && <p role="status" className="flash-message flash-success">{notice}</p>}
-    {busy && <p role="status">Checking records…</p>}
+    <ActionFeedback error={error} notice={notice} pending={busy ? 'Checking records…' : undefined} />
+    {!FINANCE_ENABLED && data?.access === 'treasury' && (
+      <p className="task-paper">Payments, reversals and refunds are unavailable while finance is disabled.</p>
+    )}
     {manage && <section className="task-paper">
       <h2>Generate sanctions</h2>
       <div className="header-actions">
