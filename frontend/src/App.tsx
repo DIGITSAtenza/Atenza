@@ -28,6 +28,7 @@ const NotificationsPage = lazy(() => import('./views/NotificationsPage'))
 const AnnouncementsPage = lazy(() => import('./views/AnnouncementsPage'))
 const AnalyticsPage = lazy(() => import('./views/AnalyticsPage'))
 const OfflinePage = lazy(() => import('./views/OfflinePage'))
+const ReadinessPage = lazy(() => import('./features/release-readiness/ReadinessPage'))
 const SuperAdminPage = lazy(() => import('./views/SuperAdminPage'))
 const SuperAdminOrgPage = lazy(() => import('./views/SuperAdminOrgPage'))
 const SanctionsPage = lazy(() => import('./views/SanctionsPage'))
@@ -233,6 +234,7 @@ function AppRouter() {
               </RouteGuard>
             }
           />
+          <Route path="/super-admin/readiness" element={<RouteGuard><Layout><ReadinessPage /></Layout></RouteGuard>} />
           <Route
             path="/super-admin/org/:orgId"
             element={

@@ -38,3 +38,9 @@ backend/.dev.vars
 *.aab
 *.keystore
 *.jks
+
+# Local readiness exports
+/frontend/staging.md
+/frontend/staging.json
+/frontend/production.md
+/frontend/production.json
