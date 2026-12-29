@@ -33,7 +33,10 @@ interface AuthContextValue {
   signUp: (email: string, password: string, emailRedirectTo?: string) => Promise<SignUpResult>
   googleSignIn: () => Promise<string | null>
   signOut: () => Promise<string | null>
-  refreshProfile: () => Promise<void>
+  savedBeforeFailure?: boolean
+  refreshProfile: (afterSave?: boolean) => Promise<UserProfile | void>
+  finishRecovery: () => Promise<void>
+  resetStatus: 'idle' | 'signing-out' | 'retry' | 'done'
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -43,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = session?.user ?? null
   const { identity, loading, profileUnavailable, scanVerified, hydration } = useIdentityHydration(user?.id)
   const { profile, roles, scanner } = identity
+  const [resetStatus, setResetStatus] = useState<AuthContextValue['resetStatus']>('idle')
   const [recovery, setRecovery] = useState(false)
 
   useEffect(() => {
@@ -63,7 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(session)
       // Run Supabase calls outside the auth callback's session lock.
       if (id) { timer = setTimeout(() => { void hydration.load(id) }, 0) }
-      if (event === 'PASSWORD_RECOVERY') { setRecovery(true) }
+      if (event === 'PASSWORD_RECOVERY') { setResetStatus('idle'); setRecovery(true) }
+      if (event === 'SIGNED_IN') { setResetStatus('idle') }
     })
 
     return () => {
@@ -112,13 +117,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const refreshProfile = useCallback(async () => {
-    if (user) { await hydration.load(user.id) }
+  const finishRecovery = useCallback(async () => {
+    setRecovery(false)
+    setResetStatus('signing-out')
+    setResetStatus(await signOut() ? 'retry' : 'done')
+  }, [signOut])
+
+  const refreshProfile = useCallback(async (afterSave = false) => {
+    if (user) { return hydration.load(user.id, afterSave) }
   }, [user, hydration])
 
   return (
     <AuthContext.Provider
-      value={{ session, user, profile, roles, scanner, identityVerified: identity.status === 'verified', scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, refreshProfile }}
+      value={{ session, user, profile, roles, scanner, savedBeforeFailure: identity.savedBeforeFailure, identityVerified: identity.status === 'verified', scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, finishRecovery, resetStatus, refreshProfile }}
     >
       <ReviewProvider org={profile?.org_id ?? 0} actor={profile?.id ?? 0} identity={user?.id ?? ''}>
         {children}

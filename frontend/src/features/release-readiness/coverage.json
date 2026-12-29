@@ -253,5 +253,10 @@
     "migration": "048_release_safeguards.sql",
     "checksum": "da4344081eafc854ac2e7b80f873cb45e71283d777fa23a5a6f772f0443c10a9",
     "prerequisite": "047_student_onboarding.sql"
+  },
+  {
+    "migration": "049_profile_email_permissions.sql",
+    "checksum": "163de563bba5c5c70b6c965b0b4ed20f1a37eb92a188a6bb8b6d1dceac4db8af",
+    "prerequisite": "048_release_safeguards.sql"
   }
 ]

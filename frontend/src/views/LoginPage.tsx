@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
+import { requestReset } from '../features/account-settings/passwords'
 import { Check, Eye, EyeOff } from 'lucide-react'
 
 type Mode = 'signin' | 'forgot'
@@ -71,14 +71,12 @@ export default function LoginPage() {
     setInfo(null)
     setUnconfirmedEmail(null)
     setLoading(true)
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
-    setLoading(false)
-    if (resetError) {
-      setError(resetError.message)
-    } else {
-      setInfo('If that email exists, a password reset link has been sent.')
+    try {
+      setInfo(await requestReset(email))
+    } catch (error_) {
+      setError(error_ instanceof Error && error_.name === 'Error' ? error_.message : 'Check your connection and try again.')
+    } finally {
+      setLoading(false)
     }
   }
 
