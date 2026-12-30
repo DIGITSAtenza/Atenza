@@ -2,6 +2,7 @@ import { ActionFeedback } from '../components/ActionFeedback'
 import { useReviewRevision, useReviews } from '../features/attendance-reviews/ReviewProvider'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { createToken, isoNow, money, roleLabel } from '../features/ledger/format'
 import { createLedgerCommandFlow } from '../features/ledger/commands'
@@ -92,10 +93,15 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
   const Container = demo ? 'main' : 'div'
   return (
     <Container className={demo ? 'ledger' : 'ledger campus-task campus-finance'}>
-      <header className="admin-section no-print">
+      <header className="ledger-header no-print">
         <div className="task-heading">
           <h1>{demo ? 'Finance test desk' : 'Finance'}</h1>
-          {demo && <Link to="/finance/desk">Signed-in workspace</Link>}
+          {demo ? <Link to="/finance/desk">Signed-in workspace</Link> : (
+            <button type="button" className="btn btn-ghost" aria-label="Refresh records"
+              disabled={busy} onClick={() => window.location.reload()}>
+              <RefreshCw aria-hidden="true" /> Refresh
+            </button>
+          )}
         </div>
         {demo && view ? (
           <>
@@ -120,17 +126,8 @@ export default function LedgerPage({ demo = false }: { demo?: boolean }) {
           </nav>
         )}
       </header>
-      {!demo && (
-        <button
-          type="button"
-          className="btn btn-ghost no-print"
-          disabled={busy}
-          onClick={() => window.location.reload()}
-        >
-          Refresh records
-        </button>
-      )}
-      <ActionFeedback error={error} notice={status} pending={busy ? 'Saving…' : undefined} />
+      <ActionFeedback error={error} notice={status}
+        pending={busy ? 'Saving…' : !view && !error ? 'Loading payment records…' : undefined} />
       {view && (
         <fieldset disabled={busy}>
           <LedgerDesk key={`${org ?? 'demo'}:${view.p.id}`} view={view} send={send} fail={setError} />

@@ -47,12 +47,10 @@ export default function AnnouncementFeed({ items, loading, error, onRetry }: Pro
                   {a.message}
                 </p>
               )}
-              <div className="small muted" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <div className="announcement-meta small muted">
                 <span>{manilaTimestamp(a.created_at) || a.created_at?.slice(0, 10) || ''}</span>
-                <span>•</span>
                 <span>Event: {a.events?.event_name || a.event_id}</span>
-                <span>•</span>
-                <span style={{ fontFamily: 'monospace' }}>{a.announcement_id}</span>
+                <span>ID: {a.announcement_id}</span>
               </div>
             </article>
           ))

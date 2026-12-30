@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { manilaTimestamp } from '../../lib/attendanceDate'
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import type { ManagementEvent } from '../events/management'
 import ReportStatus from '../reporting/ReportStatus'
 import { regenerate } from '../reporting/history'
@@ -90,14 +90,7 @@ export default function ExportHistorySection({
         </div>
       )}
       <p className="small muted">Regenerated reports use current data. Older files download as originally saved.</p>
-      <div
-        id="savedReports"
-        className={`table-responsive ${tableWrap}`}
-        role="region"
-        aria-label="Export history"
-        tabIndex={0}
-        style={{ marginTop: 14 }}
-      >
+      <TableViewport id="savedReports" label="Export history">
         <table className="admin-table" style={{ width: '100%', minWidth: 520 }}>
           <thead>
             <tr>
@@ -139,7 +132,7 @@ export default function ExportHistorySection({
             )}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
       {moreHistory && (
         <button
           type="button"

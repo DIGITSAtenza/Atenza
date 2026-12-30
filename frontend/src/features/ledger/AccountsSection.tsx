@@ -1,3 +1,5 @@
+import { useId, useState } from 'react'
+import { ChevronDown, ScanLine } from 'lucide-react'
 import type { Command } from '../../../../shared/ledger'
 import { scanStudentQrFile } from './files'
 import { money } from './format'
@@ -6,6 +8,7 @@ import type { Account, LedgerSubmitHandler } from './format'
 interface AccountsSectionProps {
   accounts: Account[]
   filteredAccounts: Account[]
+  matched: boolean
   account: Account
   student: string
   own: boolean
@@ -28,6 +31,7 @@ interface AccountsSectionProps {
 export function AccountsSection({
   accounts,
   filteredAccounts,
+  matched,
   account,
   student,
   own,
@@ -46,6 +50,8 @@ export function AccountsSection({
   onSubmit,
   onFail,
 }: AccountsSectionProps) {
+  const [showCharges, setShowCharges] = useState(false)
+  const chargesId = useId()
   const eligible = account.clearance.find((entry) => entry.period === period)
   const debtOptions = account.items.map((row) => (
     <option key={row.id} value={row.id} disabled={!row.available}>
@@ -56,20 +62,22 @@ export function AccountsSection({
   return (
     <>
       {accounts.length > 1 && (
-        <section className="admin-section no-print">
-          <div className="fields">
+        <section className="admin-section ledger-lookup no-print" aria-label="Account lookup">
+          <div className="ledger-search">
             <label>
-              Find by ID, name or section
-              <input type="search" value={search} onChange={(e) => onSearchChange(e.target.value)} />
+              Find account
+              <input type="search" placeholder="Name, ID, section" value={search} onChange={(e) => onSearchChange(e.target.value)} />
             </label>
-            <label>
-              Identify by QR
+            <label className="ledger-qr">
+              <ScanLine aria-hidden="true" /> QR
               <input
+                aria-label="Identify by QR"
                 type="file"
                 accept="image/*"
                 capture="environment"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
+                  e.target.value = ''
                   if (file) {
                     void scanStudentQrFile(file, accounts)
                       .then((matchedId) => {
@@ -84,16 +92,17 @@ export function AccountsSection({
           </div>
           <div id="finance-reader" />
           <label>
-            Account
+            {search ? `Matches (${filteredAccounts.length})` : 'Account'}
             <select
-              value={filteredAccounts.some((entry) => entry.person.id === student) ? student : ''}
+              value={matched ? student : ''}
+              disabled={!filteredAccounts.length}
               onChange={(e) => {
                 onSelectStudent(e.target.value)
                 onSearchChange('')
               }}
             >
               <option disabled value="">
-                Select a match
+                {filteredAccounts.length ? 'Select a match' : 'No matches'}
               </option>
               {filteredAccounts.map((entry) => (
                 <option key={entry.person.id} value={entry.person.id}>
@@ -102,15 +111,20 @@ export function AccountsSection({
               ))}
             </select>
           </label>
+          {!matched && (
+            <p aria-live="polite" className="small muted">
+              {filteredAccounts.length ? 'Select a match to see the account.' : 'Try another ID, name or section.'}
+            </p>
+          )}
         </section>
       )}
-      <section className="admin-section">
+      <section className="admin-section ledger-account" hidden={!matched}>
         <h2>{account.person.name}</h2>
         <p>
           {student} · {account.person.section}
         </p>
         {(canReport || own || hasDesk) && (
-          <strong>
+          <strong className="ledger-clearance">
             {eligible?.attendanceHold
               ? 'Pending attendance review'
               : eligible?.eligible
@@ -121,28 +135,38 @@ export function AccountsSection({
         )}
         {(own || canReport || isRep) && (
           <>
-            <p>
-              Required {money(due)} · Pending {money(held)} · Available to pay {money(available)}
-            </p>
-            {account.items.map((row) => (
-              <article key={row.id}>
-                <div className="line">
-                  <strong>{row.title}</strong>
-                  <strong>
-                    {money(row.dueCents)} {row.kind === 'voluntary' ? 'optional' : 'remaining'}
-                  </strong>
-                </div>
-                <small>
-                  {row.period} · {row.kind} · Paid {money(row.paid)} · Waived {money(row.waived)} · Pending{' '}
-                  {money(row.held)} {row.sanctionResolution ? '· ' + row.sanctionResolution : row.cancelled ? '· Cancelled' : ''} {row.due ? `· Due ${row.due}` : ''}
-                </small>
-                {isFinance && (
-                  <div>
-                    <small>Debt ID: {row.id}</small>
+            <dl className="ledger-balance">
+              <div><dt>Required</dt><dd>{money(due)}</dd></div>
+              <div><dt>Pending</dt><dd>{money(held)}</dd></div>
+              <div><dt>Available to pay</dt><dd>{money(available)}</dd></div>
+            </dl>
+            {account.items.length > 0 && (
+              <button type="button" className="ledger-breakdown" aria-expanded={showCharges}
+                aria-controls={chargesId} onClick={() => setShowCharges(!showCharges)}>
+                Charges ({account.items.length}) <ChevronDown aria-hidden="true" />
+              </button>
+            )}
+            <div id={chargesId} className="ledger-charges" data-expanded={showCharges}>
+              {account.items.map((row) => (
+                <article key={row.id}>
+                  <div className="line">
+                    <strong>{row.title}</strong>
+                    <strong>
+                      {money(row.dueCents)} {row.kind === 'voluntary' ? 'optional' : 'remaining'}
+                    </strong>
                   </div>
-                )}
-              </article>
-            ))}
+                  <small>
+                    {row.period} · {row.kind} · Paid {money(row.paid)} · Waived {money(row.waived)} · Pending{' '}
+                    {money(row.held)} {row.sanctionResolution ? '· ' + row.sanctionResolution : row.cancelled ? '· Cancelled' : ''} {row.due ? `· Due ${row.due}` : ''}
+                  </small>
+                  {isFinance && (
+                    <div>
+                      <small>Debt ID: {row.id}</small>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
             <button type="button" onClick={() => window.print()}>
               Print statement
             </button>
@@ -163,15 +187,16 @@ export function AccountsSection({
         )}
       </section>
       {(own || isFinance || isRep) && account.items.length > 0 && (
-        <section className="admin-section no-print" key={student + ':' + period}>
+        <section className="admin-section no-print" key={student + ':' + period} hidden={!matched}>
           <h2>
             {own ? 'Submit GCash transfer' : isRep ? 'Record pending collection' : 'Collect cash'}
           </h2>
+          {!own && <p className="ledger-recipient">{account.person.name} · {student}</p>}
           <form onSubmit={(e) => onSubmit(e, own ? 'gcash' : isRep ? 'collect' : 'cash')}>
             <label>
               Apply to
               <select name="debt">
-                {(!isRep || own) && <option value="">Required charges · oldest first</option>}
+                {(!isRep || own) && <option value="">Required · oldest first</option>}
                 {debtOptions}
               </select>
             </label>
@@ -181,7 +206,7 @@ export function AccountsSection({
                 name="amount"
                 inputMode="decimal"
                 required
-                placeholder={String(available / 100)}
+                placeholder="Enter amount"
               />
             </label>
             {own && (
@@ -221,7 +246,7 @@ export function AccountsSection({
                 </label>
                 <label>
                   Amount (₱)
-                  <input name="amount" required />
+                  <input name="amount" inputMode="decimal" required />
                 </label>
                 <label>
                   Reason, date and collector

@@ -92,7 +92,11 @@ export function CampusFeed({ profile, canScan, onEventCount }: {
   </>
 
   return <div className="live-feed">
-    <div className="feed-line"><h1>Campus feed</h1>{canScan && <Link className="feed-scan" to="/scan"><ScanLine /> Scan attendance</Link>}</div>
+    <div className="feed-line"><h1>Campus feed</h1>{canScan && (
+      <Link className="feed-scan" to="/scan" aria-label="Scan attendance">
+        <ScanLine aria-hidden="true" /><span>Scan<span className="scan-context"> attendance</span></span>
+      </Link>
+    )}</div>
     <div className="feed-filters" role="group" aria-label="Filter campus feed">
       {filters.map((value) => <button type="button" key={value} aria-pressed={!postId && filter === value} onClick={() => setParams(value === 'All' ? {} : { view: value }, { replace: true })}>{value}</button>)}
     </div>
@@ -110,7 +114,7 @@ export function CampusFeed({ profile, canScan, onEventCount }: {
         <div className="feed-byline">
           <img className="campus-org" src={logo} alt="" />
           <div><b>{orgName} Official <BadgeCheck /></b><small>{post ? `${post.created_at ? `${manilaTimestamp(post.created_at)} · ` : ''}Announcement` : 'Event'}</small></div>
-          {featured && <span className="feed-pin"><Pin />Pinned</span>}
+          {featured && <span className="feed-pin"><Pin aria-hidden="true" /><span>Pinned</span></span>}
           {post && post.priority !== 'normal' && <span className="feed-pin">{post.priority}</span>}
           <button type="button" aria-pressed={bookmarked} aria-label={bookmarked ? 'Remove from saved' : 'Save post'} onClick={() => saved.toggle(key)}><Bookmark fill={bookmarked ? 'currentColor' : 'none'} /></button>
         </div>

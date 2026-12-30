@@ -24,6 +24,7 @@ export function CasesSection({
   return (
     <section className="admin-section">
       <h2>Open requests</h2>
+      {!history.some((entry) => entry.unresolved) && <p className="muted">No requests awaiting review.</p>}
       {history.map(
         (entry) =>
           entry.unresolved && (

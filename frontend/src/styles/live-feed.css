@@ -56,7 +56,7 @@ html:not([data-theme=dark]) body.app-authenticated {
 :is(.feed-rail,.feed-mobile-side) .campus-panel p { color:var(--campus-sub); margin-top:14px; }
 .feed-rail > small { padding-left:10px; }
 @media (min-width:1201px) {
-  .app-authenticated .campus-header__inner { width:min(100% - 64px,1340px); grid-template-columns:minmax(238px,1fr) minmax(0,2.45fr) minmax(300px,1.16fr); }
+  .app-authenticated .campus-header__inner { width:min(100% - 64px,1340px); grid-template-columns:minmax(280px,1fr) minmax(0,2.45fr) minmax(300px,1.16fr); }
   .campus-header .campus-brandarea { gap:12px; }
 }
 @media (max-width:1200px) {
@@ -69,21 +69,30 @@ html:not([data-theme=dark]) body.app-authenticated {
   .app-authenticated .campus-header__inner { grid-template-columns:180px 1fr 130px; }
 }
 @media (max-width:768px) {
-  .app-authenticated .campus-workspace { padding-top:72px; }
   .live-feed { gap:14px; }
   .feed-byline { padding:14px 14px 0; gap:8px; flex-wrap:wrap; }
   .feed-byline div { flex:1 1 100px; }
   .feed-copy,.feed-event { padding:14px; }
   .feed-actions { margin:0 14px; }
-  .feed-filters button { padding:6px 10px; font-size:.8rem; }
-  .feed-scan { padding:8px; }
+  .feed-filters button { padding:6px 10px; font-size:.8125rem; min-width:44px; min-height:44px; }
+  .feed-scan { padding:8px 12px; min-height:44px; }
+  .feed-mobile-side .feed-line a { display:inline-flex; align-items:center; min-height:44px; }
+  .feed-event > div { min-width:0; }
+  .feed-event svg, .feed-byline b svg { flex:none; }
 }
 @media (max-width:420px) {
   .campus-header .campus-menu-toggle { display:none; }
+  .live-feed h1 { font-size:1.5rem; }
+  .feed-scan .scan-context { display:none; }
   .feed-filters { gap:4px; }
-  .feed-filters button { padding-inline:6px; font-size:.75rem; }
+  .feed-filters button { flex:1 0 auto; padding-inline:6px; }
+  .feed-event .btn { width:100%; }
   .feed-byline .campus-org { width:34px; height:34px; }
-  .feed-byline b { font-size:.85rem; }
+  .feed-byline b { display:block; font-size:.875rem; }
+  .feed-byline b svg { display:inline-block; height:17px; vertical-align:text-bottom; }
   .feed-byline small { font-size:.75rem; }
   .feed-pin { padding:4px 6px; }
+}
+@media (max-width:360px) {
+  .feed-pin > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }

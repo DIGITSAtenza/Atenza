@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Check, Link2, Trash2, Users } from 'lucide-react'
 import type { UserProfile } from '../../lib/types'
 import { YEAR_LEVELS } from '../../lib/types'
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import { sortUsers, userInitials, userStatusLabel } from './types'
 
 interface AdminMembersSectionProps {
@@ -107,13 +107,8 @@ export function AdminMembersSection({
           <p className="small muted" style={{ marginBottom: 8 }}>
             Approve an account to skip email proof, or copy the legacy verification link when one is on file.
           </p>
-          <div
-            className={`table-responsive ${tableWrap}`}
-            role="region"
-            aria-label="Pending member verifications"
-            tabIndex={0}
-          >
-            <table className="admin-table">
+          <TableViewport label="Pending member verifications">
+            <table className="admin-table roster-table">
               <thead>
                 <tr>
                   <th>Student ID</th>
@@ -126,14 +121,14 @@ export function AdminMembersSection({
               <tbody>
                 {unverified.map((user) => (
                   <tr key={user.id}>
-                    <td>
-                      <strong style={{ color: 'var(--maroon-900)' }}>{user.student_id}</strong>
+                    <td data-label="Student ID">
+                      <strong>{user.student_id}</strong>
                     </td>
-                    <td>
+                    <td data-label="Name">
                       {user.last_name}, {user.first_name}
                     </td>
-                    <td className="small muted">{user.email || '—'}</td>
-                    <td className="small">{(user.created_at ?? '').slice(0, 10)}</td>
+                    <td data-label="Email" className="small muted">{user.email || '—'}</td>
+                    <td data-label="Registered" className="small">{(user.created_at ?? '').slice(0, 10)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {user.email_verification_token && (
@@ -165,7 +160,7 @@ export function AdminMembersSection({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         </section>
       )}
 
@@ -194,9 +189,9 @@ export function AdminMembersSection({
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <input
-            type="text"
+            type="search"
             aria-label="Search users"
-            placeholder="Search ID, name, or section…"
+            placeholder="Name, ID, section"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{ flex: 1, minWidth: 200 }}
@@ -231,22 +226,15 @@ export function AdminMembersSection({
             </p>
           </div>
         ) : (
-          <div
-            className={`table-responsive ${tableWrap}`}
-            role="region"
-            aria-label="Organization members"
-            tabIndex={0}
-          >
-            <table className="admin-table">
+          <TableViewport label="Organization members">
+            <table className="admin-table roster-table">
               <thead>
                 <tr>
-                  <th style={{ width: 34 }}>
-                    <input
-                      type="checkbox"
-                      aria-label="Select all users"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                    />
+                  <th className="roster-select">
+                    <label>
+                      <input type="checkbox" aria-label="Select all users" checked={allSelected} onChange={toggleAll} />
+                      <span>Select all users</span>
+                    </label>
                   </th>
                   <th>Student ID</th>
                   <th>Name</th>
@@ -263,20 +251,23 @@ export function AdminMembersSection({
                   const status = userStatusLabel(user)
                   return (
                     <tr key={user.id}>
-                      <td>
+                      <td className="roster-select">
                         {user.is_admin !== 1 && (
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${user.student_id}`}
-                            checked={selected.has(user.id)}
-                            onChange={() => toggleSelect(user.id)}
-                          />
+                          <label>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${user.student_id}`}
+                              checked={selected.has(user.id)}
+                              onChange={() => toggleSelect(user.id)}
+                            />
+                            <span>Select member</span>
+                          </label>
                         )}
                       </td>
-                      <td>
-                        <strong style={{ color: 'var(--maroon-900)' }}>{user.student_id}</strong>
+                      <td data-label="Student ID">
+                        <strong>{user.student_id}</strong>
                       </td>
-                      <td>
+                      <td data-label="Name">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span
                             style={{
@@ -300,15 +291,15 @@ export function AdminMembersSection({
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Section">
                         <span className="session-pill">{user.section}</span>
                       </td>
-                      <td>
+                      <td data-label="Year">
                         <span className="badge badge-muted" style={{ textTransform: 'none', letterSpacing: 0 }}>
                           {user.year_level}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Role">
                         {userRoles.length > 0 ? (
                           <span className="role-badges">
                             {userRoles.map((role) => (
@@ -323,7 +314,7 @@ export function AdminMembersSection({
                           <span className="badge badge-student">Student</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <span className={`status-badge ${status.cls}`}>{status.text}</span>
                         {user.is_active === 1 && user.is_verified !== 1 && (
                           <span className="status-badge status-inactive" style={{ marginLeft: 4 }}>
@@ -348,7 +339,6 @@ export function AdminMembersSection({
                             <button
                               type="button"
                               className="btn btn-sm btn-ghost"
-                              style={{ color: '#7a1a1a', borderColor: '#f5c6cb' }}
                               title={user.is_active === 1 ? 'Disable account' : 'Enable account'}
                               onClick={() => void onToggle(user)}
                             >
@@ -356,8 +346,7 @@ export function AdminMembersSection({
                             </button>
                             <button
                               type="button"
-                              className="btn btn-sm btn-ghost"
-                              style={{ color: '#7a1a1a', borderColor: '#f5c6cb' }}
+                              className="btn btn-sm btn-danger"
                               title="Delete user"
                               onClick={() => void onDelete(user)}
                             >
@@ -374,7 +363,7 @@ export function AdminMembersSection({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
         <p className="small muted" style={{ marginTop: 8 }}>
           Accounts without a Supabase login (pre-imported profiles) are still listed and can be claimed on

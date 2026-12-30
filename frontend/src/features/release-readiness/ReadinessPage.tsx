@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { isSuperAdmin } from '../../lib/types'
 import { supabase } from '../../lib/supabase'
 import { downloadBlob } from '../../lib/reports'
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import expected from './coverage.json'
 
 interface Snapshot {
@@ -164,7 +164,7 @@ function Dashboard() {
                 Download JSON
               </button>
             </div>
-            <div className={tableWrap}>
+            <TableViewport label="Migration readiness">
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -185,7 +185,7 @@ function Dashboard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableViewport>
           </>
         )}
       </section>

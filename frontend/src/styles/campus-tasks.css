@@ -11,6 +11,38 @@
 .campus-main h1 { font-size: clamp(1.5rem, 2vw, 1.75rem); }
 .campus-main :is(.btn,.close,.year-tab) { min-height: 44px; }
 .campus-main .close { min-width: 44px; }
+.announcement-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.campus-management details .admin-header-actions { margin-top: 12px; }
+.table-viewport { max-width: 100%; min-width: 0; }
+.table-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--campus-sub);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.table-navigation span { margin-right: auto; }
+.table-navigation button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--campus-line);
+  border-radius: 10px;
+  color: var(--campus-accent);
+  background: var(--campus-paper);
+}
+.table-navigation button:disabled { color: var(--campus-sub); }
+.table-navigation button:active:not(:disabled) { background: var(--campus-wash); }
+.table-viewport .table-responsive { overscroll-behavior-inline: contain; }
+.campus-main .table-viewport table:not(.roster-table) .status-badge { white-space: nowrap; }
+.roster-select { width: 34px; }
+.roster-select label { margin: 0; }
+.roster-select label span { display: none; }
+#savedReports { margin-top: 14px; }
 .case-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
 .case-list .home-event { border-top: 1px solid var(--campus-line); padding-top: 14px; }
 .case-list a { min-height: 44px; padding: 10px 0; }
@@ -80,6 +112,7 @@
 .id-code button:not(.btn) { display: block; margin: auto auto 12px; max-width: 100%; }
 .id-code img, .id-expanded img { display: block; border-radius: 12px; width: min(246px, 100%); margin: 8px auto; }
 .id-expanded img { width: min(100%, 60dvh, 520px); }
+.id-expanded small { display: block; margin-top: 6px; color: var(--campus-sub); }
 .id-code .btn { margin: 16px 0 8px; }
 .id-code small { display: block; }
 .campus-main .id-expanded { width: min(560px, 100%); }
@@ -149,6 +182,7 @@
   .campus-task .form-row > * { flex-basis: auto; }
 }
 @media print {
+  .table-navigation { display: none; }
   .campus-header, .campus-left, .campus-right, .campus-shell-footer, .campus-status { display: none; }
   .campus-workspace { display: block; width: 100%; padding: 0; }
 }

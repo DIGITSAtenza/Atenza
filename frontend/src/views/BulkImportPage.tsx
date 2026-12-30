@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { canAccessAdminPanel } from '../lib/types'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 import Modal from '../components/Modal'
 import { columns, mapping, required } from '../features/student-import/model'
 import type { Mapping, Row } from '../features/student-import/model'
@@ -360,7 +360,7 @@ function ImportSteps({
               </button>
             )}
           </div>
-          <div className={tableWrap}>
+          <TableViewport label="Student import results">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -407,7 +407,7 @@ function ImportSteps({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
           <div className="action-buttons">
             {visible.length === 0 && <p role="status">No rows match this filter.</p>}
             <Pagination page={page} pages={Math.ceil(visible.length / 50)} onChange={setPage} />
