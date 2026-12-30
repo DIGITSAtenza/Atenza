@@ -13,6 +13,9 @@ export interface Env {
   SUPABASE_ANON_KEY: string
   SUPABASE_SERVICE_ROLE_KEY: string
   ORG_FEED_CACHE?: OrgFeedKv
+  ORG_FEED_FILLS?: {
+    getByName(key: string): { fetch(request: Request): Promise<Response> }
+  }
   FINANCE_ENABLED?: string
   ALLOWED_ORIGINS?: string
   ANDROID_SHA256_CERT_FINGERPRINT?: string
