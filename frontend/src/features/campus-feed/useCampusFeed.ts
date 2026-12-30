@@ -20,13 +20,13 @@ export function useCampusFeed(profile: UserProfile) {
 
   useEffect(() => {
     let active = true
-    void loadFeedAnnouncements(orgId).then((result) => {
+    void loadFeedAnnouncements(orgId, profile).then((result) => {
       if (active) { setAnnouncementResult({ attempt: announcementAttempt, resource: { data: result.data } }) }
     }).catch(() => {
       if (active) { setAnnouncementResult({ attempt: announcementAttempt, resource: { data: null } }) }
     })
     return () => { active = false }
-  }, [orgId, announcementAttempt])
+  }, [orgId, profile, announcementAttempt])
 
   useEffect(() => {
     let active = true

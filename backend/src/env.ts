@@ -3,10 +3,17 @@ export interface AuthUser {
   email?: string
 }
 
+export interface OrgFeedKv {
+  get: <ExpectedValue = unknown>(key: string, type: 'json') => Promise<ExpectedValue | null>
+  put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>
+  delete: (key: string) => Promise<void>
+}
+
 export interface Env {
   SUPABASE_URL: string
   SUPABASE_ANON_KEY: string
   SUPABASE_SERVICE_ROLE_KEY: string
+  ORG_FEED_CACHE?: OrgFeedKv
   FINANCE_ENABLED?: string
   ALLOWED_ORIGINS?: string
   ANDROID_SHA256_CERT_FINGERPRINT?: string

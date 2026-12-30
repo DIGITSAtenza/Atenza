@@ -1,3 +1,4 @@
+import { invalidateOrgFeedCache, loadOrgFeed } from './orgFeed'
 import { supabase } from './supabase'
 import type { UserProfile } from './types'
 
@@ -21,6 +22,10 @@ export interface StudentEvent {
 }
 
 async function fetchEvents(profile: UserProfile) {
+  const feed = await loadOrgFeed(profile)
+  if (feed) {
+    return { data: feed.events, count: feed.totalEvents, error: null }
+  }
   return await supabase.from('events').select(columns, { count: 'exact' })
     .eq('org_id', profile.org_id).order('event_date', { ascending: false }).order('id', { ascending: false }).limit(200)
     .returns<StudentEvent[]>()
@@ -31,6 +36,7 @@ async function fetchEvents(profile: UserProfile) {
 let cache = new WeakMap<UserProfile, { expires: number; request: ReturnType<typeof fetchEvents> }>()
 export function invalidateStudentEvents() {
   cache = new WeakMap()
+  invalidateOrgFeedCache()
 }
 
 export function studentEvents(profile: UserProfile, options?: { fresh?: boolean }) {
