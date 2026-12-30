@@ -263,5 +263,10 @@
     "migration": "050_organization_workspace.sql",
     "checksum": "ce67cc69bba847eb1a45a15d7e42360e2579b5795e04b37bc04338f9b2b570ae",
     "prerequisite": "049_profile_email_permissions.sql"
+  },
+  {
+    "migration": "051_announcements_permissions.sql",
+    "checksum": "a483dc8f05846ee9a51062ff3097eb3b96fbe5f772def1fcae9af91d388426f2",
+    "prerequisite": "050_organization_workspace.sql"
   }
 ]
