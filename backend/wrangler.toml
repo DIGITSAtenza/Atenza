@@ -14,6 +14,15 @@ ANDROID_PACKAGE_NAME = "ph.edu.digits.attendance"
 # [[kv_namespaces]]
 # binding = "ORG_FEED_CACHE"
 # id = "<production-kv-namespace-id>"
+#
+# Optional cross-isolate cold-fill coordinator (pair with ORG_FEED_CACHE on production rollout):
+# [[durable_objects.bindings]]
+# name = "ORG_FEED_FILLS"
+# class_name = "OrgFeedFill"
+#
+# [[migrations]]
+# tag = "v1-org-feed-fill"
+# new_sqlite_classes = ["OrgFeedFill"]
 
 # Secrets (never commit values):
 #   wrangler secret put SUPABASE_ANON_KEY
@@ -38,3 +47,12 @@ FINANCE_ENABLED = "true"
 [[env.staging.kv_namespaces]]
 binding = "ORG_FEED_CACHE"
 id = "f8ba200c2e2f47e2b02ee5fdd68c8adb"
+
+# One coordinator per cache key. No application data is written to object storage.
+[[env.staging.durable_objects.bindings]]
+name = "ORG_FEED_FILLS"
+class_name = "OrgFeedFill"
+
+[[env.staging.migrations]]
+tag = "v1-org-feed-fill"
+new_sqlite_classes = ["OrgFeedFill"]

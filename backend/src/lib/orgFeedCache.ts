@@ -1,7 +1,8 @@
 import type { Env } from '../env'
+import { coordinatedFill } from './coordinatedFill'
 import { rpc, SupabaseError } from './supabase'
 
-const FEED_TTL_SECONDS = 60
+export const FEED_TTL_SECONDS = 60
 const EVENT_COLUMNS =
   'id,org_id,event_id,event_name,event_date,status,description,venue,has_am_session,has_pm_session,am_timein_start,am_timein_cutoff,pm_timein_start,pm_timein_cutoff'
 const ANNOUNCEMENT_COLUMNS = 'id,title,message,priority,created_at,event_id'
@@ -138,7 +139,7 @@ export async function resolveActiveOrg(env: Env, token: string): Promise<number 
   return typeof current?.id === 'number' ? current.id : null
 }
 
-async function fetchOrgFeedFromSupabase(
+export async function fetchOrgFeedFromSupabase(
   env: Env,
   token: string,
   orgId: number,
@@ -181,6 +182,21 @@ async function fetchOrgFeedFromSupabase(
   return payload
 }
 
+async function fillOrgFeed(env: Env, token: string, orgId: number, cacheKey: string | null) {
+  const response = cacheKey && await coordinatedFill(env, cacheKey, { Authorization: `Bearer ${token}` })
+  if (!response) {
+    return fetchOrgFeedFromSupabase(env, token, orgId, cacheKey)
+  }
+  if (!response.ok) {
+    throw new SupabaseError('Unable to populate feed', response.status)
+  }
+  const payload = await response.json<unknown>()
+  if (!isValidOrgFeedPayload(payload, orgId)) {
+    throw new SupabaseError('Unexpected feed payload', 502)
+  }
+  return payload
+}
+
 export async function getOrgFeed(
   env: Env,
   token: string,
@@ -204,7 +220,7 @@ export async function getOrgFeed(
   const flightKey = `${supabaseBase(env)}::${cacheKey ?? `bypass:${orgId}`}`
   let pending = inFlightFeeds.get(flightKey)
   if (!pending) {
-    pending = fetchOrgFeedFromSupabase(env, token, orgId, cacheKey).finally(() => {
+    pending = fillOrgFeed(env, token, orgId, cacheKey).finally(() => {
       if (inFlightFeeds.get(flightKey) === pending) {
         inFlightFeeds.delete(flightKey)
       }

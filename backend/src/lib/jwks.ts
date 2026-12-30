@@ -1,8 +1,9 @@
 import type { AuthUser, Env } from '../env'
+import { coordinatedFill } from './coordinatedFill'
 
 const JWKS_TTL_SECONDS = 3600
-const JWKS_KV_KEY = 'jwks:v1'
-const FORCED_REFRESH_COOLDOWN_MS = 60_000
+export const JWKS_KV_KEY = 'jwks:v1'
+export const FORCED_REFRESH_COOLDOWN_MS = 60_000
 const NBF_CLOCK_SKEW_SECONDS = 30
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TEXT_DECODER = new TextDecoder()
@@ -134,6 +135,20 @@ async function fetchJwksFromSupabase(baseUrl: string): Promise<JwkEntry[] | null
   }
 }
 
+export async function refreshSigningKeys(env: Env): Promise<JwkEntry[] | null> {
+  const keys = await fetchJwksFromSupabase(supabaseBase(env))
+  if (env.ORG_FEED_CACHE && keys?.length) {
+    try {
+      await env.ORG_FEED_CACHE.put(JWKS_KV_KEY, JSON.stringify({ keys }), {
+        expirationTtl: JWKS_TTL_SECONDS,
+      })
+    } catch {
+      // KV write failures must not break read traffic.
+    }
+  }
+  return keys
+}
+
 async function loadJwks(env: Env, options?: { force?: boolean; nowMs?: number }): Promise<JwkEntry[] | null> {
   const baseUrl = supabaseBase(env)
   const nowMs = options?.nowMs ?? Date.now()
@@ -170,7 +185,10 @@ async function loadJwks(env: Env, options?: { force?: boolean; nowMs?: number })
       }
     }
 
-    const fresh = await fetchJwksFromSupabase(baseUrl)
+    const response = await coordinatedFill(env, JWKS_KV_KEY, options?.force ? { 'Cache-Control': 'no-cache' } : undefined)
+    const fresh = response
+      ? (response.ok ? await response.json<JwkEntry[]>() : null)
+      : await refreshSigningKeys(env)
     if (!fresh) {
       return options?.force ? (existing?.keys ?? null) : null
     }
@@ -179,15 +197,6 @@ async function loadJwks(env: Env, options?: { force?: boolean; nowMs?: number })
       expires: nowMs + JWKS_TTL_SECONDS * 1000,
       lastForcedRefresh: options?.force ? nowMs : (existing?.lastForcedRefresh ?? 0),
     })
-    if (env.ORG_FEED_CACHE && fresh.length > 0) {
-      try {
-        await env.ORG_FEED_CACHE.put(JWKS_KV_KEY, JSON.stringify({ keys: fresh }), {
-          expirationTtl: JWKS_TTL_SECONDS,
-        })
-      } catch {
-        // KV write failures must not break read traffic.
-      }
-    }
     return fresh
   })().finally(() => {
     inFlightJwks.delete(flightKey)
