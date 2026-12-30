@@ -88,9 +88,7 @@
 .ledger [role='status']:not(:empty) {
   padding: 12px 14px;
   border-radius: 10px;
-  position: sticky;
-  top: 4rem;
-  z-index: 2;
+  margin: 12px 0;
 }
 .ledger [role='status']:not(:empty) {
   background: var(--gold-soft, #fff6e7);

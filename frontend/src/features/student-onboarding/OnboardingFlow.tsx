@@ -212,22 +212,24 @@ function Workflow() {
                 </div>
               </div>
 
-              <button className="btn btn-primary btn-block" disabled={loading} type="submit">
-                Continue
-              </button>
-              <button
-                className="btn btn-ghost btn-block"
-                disabled={loading}
-                type="button"
-                onClick={() => {
-                  void run(async () => setError(await googleSignIn()))
-                }}
-              >
-                Continue with Google
-              </button>
-              <Link to="/login" className="btn btn-link">
-                Already registered? Sign in
-              </Link>
+              <div className="form-actions auth-actions">
+                <button className="btn btn-primary btn-block" disabled={loading} type="submit">
+                  Continue
+                </button>
+                <button
+                  className="btn btn-ghost btn-block"
+                  disabled={loading}
+                  type="button"
+                  onClick={() => {
+                    void run(async () => setError(await googleSignIn()))
+                  }}
+                >
+                  Continue with Google
+                </button>
+                <Link to="/login" className="auth-register">
+                  Already registered? <span>Sign in</span>
+                </Link>
+              </div>
             </form>
           )}
           {stage === 2 && (
@@ -242,39 +244,41 @@ function Workflow() {
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
-              <Link to="/login" className="btn btn-primary btn-block">
-                Go to sign in
-              </Link>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={!email.trim() || loading || remaining > 0}
-                onClick={() => {
-                  void run(async () => {
-                    const issue = await resend(email)
-                    if (issue) {
-                      setError(issue)
-                    } else {
-                      setNotice('Check your inbox for the new confirmation link.')
-                    }
-                  })
-                }}
-              >
-                {remaining ? 'Resend in ' + remaining + 's' : 'Resend confirmation'}
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                className="btn btn-link"
-                onClick={() => {
-                  progress('waiting', '')
-                  setSent(false)
-                  setError(null)
-                  setNotice('')
-                }}
-              >
-                Correct email and register again
-              </button>
+              <div className="form-actions auth-actions">
+                <Link to="/login" className="btn btn-primary btn-block">
+                  Go to sign in
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={!email.trim() || loading || remaining > 0}
+                  onClick={() => {
+                    void run(async () => {
+                      const issue = await resend(email)
+                      if (issue) {
+                        setError(issue)
+                      } else {
+                        setNotice('Check your inbox for the new confirmation link.')
+                      }
+                    })
+                  }}
+                >
+                  {remaining ? 'Resend in ' + remaining + 's' : 'Resend confirmation'}
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  className="btn btn-link"
+                  onClick={() => {
+                    progress('waiting', '')
+                    setSent(false)
+                    setError(null)
+                    setNotice('')
+                  }}
+                >
+                  Correct email and register again
+                </button>
+              </div>
             </div>
           )}
           {stage === 3 && (
