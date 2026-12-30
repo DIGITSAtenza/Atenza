@@ -1,3 +1,5 @@
+import { discover } from '../organization-workspace/operations'
+import { activeWorkspace } from '../organization-workspace/model'
 import { supabase } from '../../lib/supabase'
 import type { UserProfile } from '../../lib/types'
 import type { IdentityHydrationServices, IdentityQuery } from './hydration'
@@ -27,10 +29,15 @@ async function loadProfile(authUserId: string): Promise<IdentityQuery<UserProfil
   const data: unknown = result.data
   const valid = isUserProfile(data)
   const failed = !!result.error || data !== null && data !== undefined && !valid
-  return { data: failed || !valid ? null : data, failed, status: result.status }
+  if (failed || !valid) { return { data: null, failed, status: result.status } }
+  const { rows, status } = await discover(data.org_id)
+  if (!rows) { return { data: null, failed: true, status } }
+  const current = activeWorkspace(rows)
+  return { data: { ...data, workspaces: rows, is_admin: current?.is_admin ? 1 : 0 }, failed: false, status }
 }
 
 async function loadRoles(profile: UserProfile): Promise<IdentityQuery<string[]>> {
+  if (!activeWorkspace(profile.workspaces ?? [])) { return { data: [], failed: false, status: 200 } }
   const { data, error, status } = await supabase.from('officer_roles').select('role')
     .eq('user_id', profile.id).eq('org_id', profile.org_id).eq('is_active', 1).returns<{ role: string }[]>()
   return { data: error ? null : data.map((row) => row.role), failed: !!error, status }

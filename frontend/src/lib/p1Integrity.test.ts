@@ -1,3 +1,5 @@
+import m051 from '../../supabase/migrations/051_announcements_permissions.sql?raw'
+import m050 from '../../supabase/migrations/050_organization_workspace.sql?raw'
 import m049 from '../../supabase/migrations/049_profile_email_permissions.sql?raw'
 import m048 from '../../supabase/migrations/048_release_safeguards.sql?raw'
 import { verifyOnboarding } from '../features/student-onboarding/scenarios'
@@ -59,7 +61,7 @@ import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-049 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-051 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -77,7 +79,7 @@ test('P1 migration chain 001-049 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051,
     ]) {
       await db.exec(sql)
     }
@@ -131,7 +133,15 @@ test('P1 migration chain 001-049 replays cleanly and fixes summaries, roles, san
       select public.update_attendance_summary('2026003', 'EVT-FULL');
     `)
 
+    await db.exec(`set role authenticated; set test.uid = '${uidStudent}';`)
+    expect((await db.query('select public.switch_org(2) result')).rows).toEqual([{ result: { switched: true, org_id: 2 } }])
+    await db.exec('select public.switch_org(1); reset role; update public.organizations set is_active=false where id=2; set role authenticated')
+    await expect(db.exec('select public.switch_org(2)')).rejects.toThrow(/unavailable/)
+    await db.exec('reset role; update public.organizations set is_active=true where id=2; update public.users set is_active=0 where id=3; set role authenticated')
+    await expect(db.exec('select public.switch_org(2)')).rejects.toThrow(/Active account/)
+    await db.exec('reset role; update public.users set is_active=1 where id=3')
     await db.exec(`set role authenticated; set test.uid = '${uidAdmin1}';`)
+    await expect(db.exec('select public.switch_org(2)')).rejects.toThrow(/unavailable/)
     const page = await db.query<{report: {expected: number}}>("select public.attendance_report_page(1,1,'attendance','EVT-FULL',0,null) as report")
     expect(page.rows[0].report.expected).toBe(8)
     const totals = await db.query("select public.attendance_report_page(1,1,'summary','EVT-FULL',0,null)->>'expected' as students, public.attendance_report_page(1,1,'analytics',null,0,null)->>'expected' as events")
@@ -242,6 +252,20 @@ test('P1 migration chain 001-049 replays cleanly and fixes summaries, roles, san
     await verifyOrganizations(db,uidAdmin1,uidAdmin2)
     await verifyImports(db,uidAdmin1,uidStudent)
     await verifyOnboarding(db)
+
+    // Migration 051: Announcements permissions & org-scoped event validation.
+    await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1; insert into public.officer_roles(user_id, org_id, role) values (3, 1, 'Year Representative'); set role authenticated; set test.uid = '${uidStudent}';`)
+    expect((await db.query<{ ok: boolean }>(`select public.can_post_announcements() as ok`)).rows[0].ok).toBe(false)
+    await expect(db.query(`select public.create_announcement('EVT-FULL', 'Blocked', 'Rep cannot post', 'normal')`)).rejects.toThrow(/Officer access required/i)
+
+    await db.exec(`reset role; update public.officer_roles set role = 'Secretary' where user_id = 3 and org_id = 1; set role authenticated; set test.uid = '${uidStudent}';`)
+    expect((await db.query<{ ok: boolean }>(`select public.can_post_announcements() as ok`)).rows[0].ok).toBe(true)
+    await expect(db.query(`select public.create_announcement('EVT-FULL', '   ', 'Blank title', 'normal')`)).rejects.toThrow(/Title is required/i)
+    await expect(db.query(`select public.create_announcement('EVT-FULL', 'Bad priority', 'Msg', 'critical')`)).rejects.toThrow(/Invalid announcement priority/i)
+    await expect(db.query(`select public.create_announcement('EVT-MISSING', 'Missing event', 'Msg', 'normal')`)).rejects.toThrow(/Event not found/i)
+    const created = (await db.query<{ title: string; priority: string }>(`select title, priority from public.create_announcement('EVT-FULL', '  Room update  ', '  Move to 401  ', 'high')`)).rows[0]
+    expect(created).toEqual({ title: 'Room update', priority: 'high' })
+    await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
   } finally {
     await db.close()
   }

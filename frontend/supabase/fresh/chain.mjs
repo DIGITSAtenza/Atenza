@@ -15,7 +15,7 @@ export const files = [
   '027_finance_assessments.sql', '028_finance_ledger.sql', '029_station_verification.sql',
   '030_attendance_cases.sql', '031_review_clearance.sql', '032_attendance_stations.sql',
   '033_attendance_release_guards.sql', '034_non_digits_clearance.sql', '035_event_creation.sql', '036_event_lifecycle.sql',
-  '037_p0_access_hardening.sql', '038_p1_integrity_fixes.sql', '039_attendance_reporting.sql', '040_attendance_reviews.sql', '041_sanctions.sql', '042_attendance_stations.sql', '043_organization_administration.sql', '044_student_import.sql', '045_release_readiness.sql', '046_admin_provisioning_metadata.sql', '047_student_onboarding.sql', '048_release_safeguards.sql', '049_profile_email_permissions.sql',
+  '037_p0_access_hardening.sql', '038_p1_integrity_fixes.sql', '039_attendance_reporting.sql', '040_attendance_reviews.sql', '041_sanctions.sql', '042_attendance_stations.sql', '043_organization_administration.sql', '044_student_import.sql', '045_release_readiness.sql', '046_admin_provisioning_metadata.sql', '047_student_onboarding.sql', '048_release_safeguards.sql', '049_profile_email_permissions.sql', '050_organization_workspace.sql', '051_announcements_permissions.sql',
 ]
 /** @param {string} name */
 export const migration = name => {

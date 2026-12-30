@@ -1,3 +1,4 @@
+import { WorkspaceProvider } from './features/organization-workspace/WorkspaceProvider'
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -56,18 +57,22 @@ function HomeRoute() {
 function App() {
   return (
     <AuthProvider>
-      <ScanSyncProvider>
-        <NotificationProvider>
-          <AppRouter />
-        </NotificationProvider>
-      </ScanSyncProvider>
+      <BrowserRouter>
+        <WorkspaceProvider>
+          <ScanSyncProvider>
+            <NotificationProvider>
+              <AppRouter />
+            </NotificationProvider>
+          </ScanSyncProvider>
+        </WorkspaceProvider>
+      </BrowserRouter>
     </AuthProvider>
   )
 }
 
 function AppRouter() {
   return (
-    <BrowserRouter>
+    <>
       <RouteTitle />
       <Suspense fallback={<LoadingPage />}>
         <Routes>
@@ -279,7 +284,7 @@ function AppRouter() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </BrowserRouter>
+    </>
   )
 }
 

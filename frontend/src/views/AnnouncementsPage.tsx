@@ -1,97 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
-import { X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import Modal from '../components/Modal'
 import NotificationList from '../features/notifications/NotificationList'
-import { supabase } from '../lib/supabase'
-import { canPostAnnouncements } from '../lib/types'
-import type { Announcement } from '../lib/types'
 import { useNotifications } from '../features/notifications/NotificationProvider'
-
-interface AnnouncementRow extends Announcement {
-  events?: { event_name: string } | null
-}
-
-const PRIORITY_CLASS: Record<string, string> = {
-  high: 'status-late',
-  urgent: 'status-absent',
-  normal: 'status-present',
-}
+import { canPostAnnouncements } from '../lib/types'
+import AnnouncementComposer from '../features/announcements/AnnouncementComposer'
+import AnnouncementFeed from '../features/announcements/AnnouncementFeed'
+import { useAnnouncements } from '../features/announcements/useAnnouncements'
 
 export default function AnnouncementsPage() {
   const { profile, roles } = useAuth()
   const canPost = canPostAnnouncements(profile, roles)
-
-  const [items, setItems] = useState<AnnouncementRow[] | null>(null)
   const inbox = useNotifications('all')
-  const [error, setError] = useState<string | null>(null)
-  const [events, setEvents] = useState<{ event_id: string; event_name: string; event_date: string }[]>([])
-  const [showForm, setShowForm] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [pushMsg, setPushMsg] = useState<string | null>(null)
-  const [form, setForm] = useState({ event_id: '', title: '', message: '', priority: 'normal' })
-
-  const load = useCallback(async () => {
-    const [annRes, eventsRes] = await Promise.all([
-      supabase
-        .from('announcements')
-        .select('*, events(event_name)')
-        .order('created_at', { ascending: false })
-        .limit(50).returns<AnnouncementRow[]>(),
-      supabase.from('events').select('event_id, event_name, event_date').order('event_date', { ascending: false }),
-    ])
-    if (annRes.error) {
-      setError(annRes.error.message)
-    } else {
-      setItems(annRes.data)
-    }
-    setEvents(eventsRes.data ?? [])
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load, profile])
-
-  async function post(e: React.FormEvent) {
-    e.preventDefault()
-    setError(null)
-    if (!form.event_id || !form.title.trim()) {
-      setError('Event and title are required.')
-      return
-    }
-    setSaving(true)
-    const { error: e2 } = await supabase.rpc('create_announcement', {
-      p_event_id: form.event_id,
-      p_title: form.title.trim(),
-      p_message: form.message.trim() || null,
-      p_priority: form.priority,
-    })
-    setSaving(false)
-    if (e2) {
-      setError(e2.message)
-      return
-    }
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        new Notification(form.title.trim(), { body: form.message || `New announcement for ${form.event_id}` })
-      } catch {
-        /* push is best-effort */
-      }
-    }
-    setForm({ event_id: '', title: '', message: '', priority: 'normal' })
-    setShowForm(false)
-    void load()
-    inbox.refresh()
-  }
-
-  async function enablePush() {
-    if (typeof Notification === 'undefined') {
-      setPushMsg('Browser notifications are not supported here.')
-      return
-    }
-    const permission = await Notification.requestPermission()
-    setPushMsg(`Notifications: ${permission}`)
-  }
+  const announcements = useAnnouncements(profile, inbox.refresh)
 
   return (
     <div className="campus-task campus-inbox">
@@ -100,55 +19,50 @@ export default function AnnouncementsPage() {
           <h1>Announcements</h1>
         </div>
         <div className="header-actions">
-          <button className="btn btn-ghost" type="button" onClick={() => { void enablePush() }}>
-            Enable notifications
-          </button>
+          {announcements.browserNotifications === 'default' && (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => { void announcements.requestBrowserNotifications() }}
+            >
+              Enable notifications
+            </button>
+          )}
+          {announcements.browserNotifications === 'granted' && (
+            <span className="badge badge-muted" role="status">Notifications enabled</span>
+          )}
+          {announcements.browserNotifications === 'denied' && (
+            <span className="small muted" role="status">Browser notifications blocked</span>
+          )}
           {canPost && (
-            <button className="btn btn-primary" type="button" onClick={() => setShowForm(true)}>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={announcements.openComposer}
+            >
               New announcement
             </button>
           )}
         </div>
       </section>
 
-      {pushMsg && <div className="flash-message flash-success" role="status">{pushMsg}</div>}
-      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
+      {announcements.notificationFeedback && (
+        <div className="flash-message flash-success" role="status">
+          {announcements.notificationFeedback}
+        </div>
+      )}
+      {announcements.notice && (
+        <div className="flash-message flash-success" role="status">
+          {announcements.notice}
+        </div>
+      )}
 
-      <section className="events-section">
-        <div className="section-header">
-          <h2>Event updates</h2>
-          <span className="badge badge-muted">{items ? `${items.length} total` : '—'}</span>
-        </div>
-        <div style={{ display: 'grid', gap: 10 }}>
-          {!items ? (
-            <p className="small muted">Loading…</p>
-          ) : items.length === 0 ? (
-            <div className="empty-state">
-              <p>No announcements yet</p>
-            </div>
-          ) : (
-            items.map((a) => (
-              <article key={a.id}>
-                <div className="task-heading">
-                  <strong style={{ color: 'var(--campus-accent, var(--maroon))' }}>{a.title}</strong>
-                  <span className={`status-badge ${PRIORITY_CLASS[a.priority] ?? 'status-present'}`}>{a.priority}</span>
-                </div>
-                {a.message && <p className="small muted" style={{ margin: '6px 0' }}>{a.message}</p>}
-                <div className="small muted" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <span>{a.created_at?.slice(0, 10) || ''}</span>
-                  <span>•</span>
-                  <span>Event: {a.events?.event_name || a.event_id}</span>
-                  <span>•</span>
-                  <span style={{ fontFamily: 'monospace' }}>{a.announcement_id}</span>
-                </div>
-              </article>
-            ))
-          )}
-        </div>
-        <p className="small muted" style={{ marginTop: 10 }}>
-          Announcements also create in-app notifications for every user and trigger browser push if allowed.
-        </p>
-      </section>
+      <AnnouncementFeed
+        items={announcements.items}
+        loading={announcements.loading}
+        error={announcements.itemsError}
+        onRetry={() => { void announcements.reload() }}
+      />
 
       <section className="events-section">
         <div className="section-header">
@@ -166,71 +80,18 @@ export default function AnnouncementsPage() {
         <NotificationList inbox={inbox} />
       </section>
 
-      {canPost && showForm && (
-        <Modal id="annModal" titleId="announcementTitle" dismiss={() => setShowForm(false)}>
-          <div className="modal-content">
-            <div className="modal-head">
-              <h2 id="announcementTitle">New announcement</h2>
-              <button className="close" type="button" onClick={() => setShowForm(false)} aria-label="Close">
-                <X aria-hidden="true" />
-              </button>
-            </div>
-            <div className="modal-body">
-              <form onSubmit={(e) => { void post(e) }}>
-                <div className="form-group">
-                  <label htmlFor="annEvent">Event *</label>
-                  <select
-                    id="annEvent"
-                    value={form.event_id}
-                    onChange={(e) => setForm((f) => ({ ...f, event_id: e.target.value }))}
-                    required
-                  >
-                    <option value="">-- Select Event --</option>
-                    {events.map((ev) => (
-                      <option key={ev.event_id} value={ev.event_id}>
-                        {ev.event_name} — {ev.event_date}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="annTitle">Title *</label>
-                  <input
-                    id="annTitle"
-                    placeholder="e.g., Venue changed to Room 401"
-                    value={form.title}
-                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="annMsg">Message</label>
-                  <textarea
-                    id="annMsg"
-                    rows={3}
-                    placeholder="Details..."
-                    value={form.message}
-                    onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="annPri">Priority</label>
-                  <select id="annPri" value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
-                    <option value="normal">Normal</option>
-                    <option value="high">High — pushes immediately</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
-                </div>
-                <div className="modal-actions">
-                  <button className="btn btn-ghost" type="button" onClick={() => setShowForm(false)}>Cancel</button>
-                  <button className="btn btn-primary" type="submit" disabled={saving}>
-                    {saving ? 'Publishing…' : 'Publish & Notify'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </Modal>
+      {canPost && announcements.showComposer && (
+        <AnnouncementComposer
+          draft={announcements.draft}
+          events={announcements.events}
+          eventsError={announcements.eventsError}
+          error={announcements.composerError}
+          saving={announcements.saving}
+          onChange={announcements.updateDraft}
+          onSubmit={announcements.submit}
+          onClose={announcements.closeComposer}
+          onRetryEvents={() => { void announcements.reload() }}
+        />
       )}
     </div>
   )
