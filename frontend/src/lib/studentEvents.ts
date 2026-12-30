@@ -1,3 +1,4 @@
+import { invalidateOrgFeedCache, loadOrgFeed } from './orgFeed'
 import { supabase } from './supabase'
 import type { UserProfile } from './types'
 
@@ -20,28 +21,29 @@ export interface StudentEvent {
   pm_timein_cutoff: string | null
 }
 
-async function fetchEvents(profile: UserProfile) {
+async function fetchEvents(profile: UserProfile, options?: { fresh?: boolean }) {
+  const feed = await loadOrgFeed(profile, options)
+  if (feed) {
+    return { data: feed.events, count: feed.totalEvents, error: null }
+  }
   return await supabase.from('events').select(columns, { count: 'exact' })
     .eq('org_id', profile.org_id).order('event_date', { ascending: false }).order('id', { ascending: false }).limit(200)
     .returns<StudentEvent[]>()
 }
 
-// Each login, organization change and profile refresh gets a new profile object.
-// A pending promise is shared, but a failed request must never mask a retry.
-let cache = new WeakMap<UserProfile, { expires: number; request: ReturnType<typeof fetchEvents> }>()
+let pending = new WeakMap<UserProfile, ReturnType<typeof fetchEvents>>()
 export function invalidateStudentEvents() {
-  cache = new WeakMap()
+  pending = new WeakMap()
+  invalidateOrgFeedCache()
 }
 
 export function studentEvents(profile: UserProfile, options?: { fresh?: boolean }) {
-  const cached = cache.get(profile)
-  if (!options?.fresh && cached && cached.expires > Date.now()) { return cached.request }
-  const request = fetchEvents(profile)
-  cache.set(profile, { expires: Date.now() + 60_000, request })
-  const discard = () => {
-    if (cache.get(profile)?.request === request) { cache.delete(profile) }
-  }
-  void request.then(result => { if (result.error) { discard() } }, discard)
+  const existing = pending.get(profile)
+  if (!options?.fresh && existing) { return existing }
+  const request = fetchEvents(profile, options).finally(() => {
+    if (pending.get(profile) === request) { pending.delete(profile) }
+  })
+  pending.set(profile, request)
   return request
 }
 

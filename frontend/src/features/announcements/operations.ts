@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { notifyOrgFeedInvalidation } from '../../lib/orgFeed'
 import type { AnnouncementEventOption, AnnouncementRow, ValidatedAnnouncementInput } from './model'
 import { announcementErrorMessage } from './validation'
 
@@ -71,6 +72,7 @@ export async function publishAnnouncement(
         error: announcementErrorMessage(error.message, 'Could not publish announcement. Please try again.'),
       }
     }
+    notifyOrgFeedInvalidation()
     return { ok: true, error: null }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
