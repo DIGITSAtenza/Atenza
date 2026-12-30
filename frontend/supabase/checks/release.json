@@ -195,8 +195,8 @@
     "checks": {
       "execute:public.can_post_announcements()": "e22f219dfce1d5c1008841b7bae7dbdb7ee6ebc72b3b7aa9df03219a5e847f37",
       "execute:public.create_announcement(text, text, text, text)": "e22f219dfce1d5c1008841b7bae7dbdb7ee6ebc72b3b7aa9df03219a5e847f37",
-      "function:public.can_post_announcements()": "92749b892bfca09d659bfd3242a010dcf51838ce1ed6f5661eaa48b9c876275c",
-      "function:public.create_announcement(text, text, text, text)": "5a474f3cedc38baa8166dcbdf8afd3a3efe047451cfc6d7067cf8532f2a8642b"
+      "function:public.can_post_announcements()": "76a65259506acd8340506ebd3704669931f0fa9273423a95305a80324bbd6ab4",
+      "function:public.create_announcement(text, text, text, text)": "7765d7fca12895725ae7e74aff8c652db8cd8f0ab0dcf0fac03a1f6f93bbfa4b"
     }
   },
   {
@@ -456,8 +456,6 @@
     "checks": {
       "function:public.analytics_data()": "06008ee36c49577940dfe7181933b22f57b29ff74dd40902fe52b81240bf696a",
       "function:public.bulk_import_profiles(jsonb)": "a17cde4b8b7d76fd6917dc64f3a9631c96ca5c6723a4ceb86666f3c06d372d6b",
-      "function:public.can_post_announcements()": "92749b892bfca09d659bfd3242a010dcf51838ce1ed6f5661eaa48b9c876275c",
-      "function:public.create_announcement(text, text, text, text)": "5a474f3cedc38baa8166dcbdf8afd3a3efe047451cfc6d7067cf8532f2a8642b",
       "function:public.delete_all_roles()": "e6de14024adcace75ed9080395e78dcf1e7ac1f1828790a161dce4172c14246a",
       "function:public.is_class_rep_only()": "cb32e27332e55648f04607553798799aed686b21119878a13e15c23385469043",
       "function:public.list_duplicate_reviews(integer)": "78c86b05d4700787b2950b90a951780d8c388ee6cdafec29d10440cd9d1a67e9",
@@ -1228,6 +1226,16 @@
     "checks": {
       "function:public.list_my_organizations()": "166c6e29b69cb4dd6cd390c7c2ab77c2119d4d0b28a33364895c7a62a61dfd32",
       "function:public.switch_org(integer)": "c5b23236c37303cec82ed5b399fb860a93f899d40b9436998cb9f575749ae546"
+    }
+  },
+  {
+    "migration": "051_announcements_permissions.sql",
+    "ordinal": 54,
+    "prerequisite": "050_organization_workspace.sql",
+    "checksum": "a483dc8f05846ee9a51062ff3097eb3b96fbe5f772def1fcae9af91d388426f2",
+    "checks": {
+      "function:public.can_post_announcements()": "76a65259506acd8340506ebd3704669931f0fa9273423a95305a80324bbd6ab4",
+      "function:public.create_announcement(text, text, text, text)": "7765d7fca12895725ae7e74aff8c652db8cd8f0ab0dcf0fac03a1f6f93bbfa4b"
     }
   }
 ]
