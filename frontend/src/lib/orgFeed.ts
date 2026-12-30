@@ -1,4 +1,5 @@
 import { apiConfigured, apiRequest } from './api'
+import { ApiRequestError } from './apiError'
 import type { StudentEvent } from './studentEvents'
 import type { Announcement, UserProfile } from './types'
 
@@ -15,8 +16,9 @@ export interface OrgFeedPayload {
   cachedAt: string
 }
 
-const CACHE_TTL_MS = 60_000
-let cache = new WeakMap<UserProfile, { expires: number; request: Promise<OrgFeedPayload | null> }>()
+// Only share simultaneous loads. Each subsequent read must recheck membership.
+let pending = new WeakMap<UserProfile, Promise<OrgFeedPayload | null>>()
+let invalidation: Promise<unknown> | undefined
 
 function isValidPayload(value: unknown, expectedOrgId: number): value is OrgFeedPayload {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -36,7 +38,7 @@ function isValidPayload(value: unknown, expectedOrgId: number): value is OrgFeed
 }
 
 export function invalidateOrgFeedCache(): void {
-  cache = new WeakMap()
+  pending = new WeakMap()
 }
 
 export function loadOrgFeed(
@@ -46,34 +48,41 @@ export function loadOrgFeed(
   if (!apiConfigured) {
     return Promise.resolve(null)
   }
-  const existing = cache.get(profile)
-  if (!options?.fresh && existing && existing.expires > Date.now()) {
-    return existing.request
+  const existing = pending.get(profile)
+  if (!options?.fresh && existing) {
+    return existing
   }
-  const request = apiRequest<unknown>('/api/org-feed').then(
-    (data) => {
-      if (isValidPayload(data, profile.org_id)) {
-        return data
-      }
-      if (cache.get(profile)?.request === request) {
-        cache.delete(profile)
-      }
+  const orgId = profile.org_id
+  async function read() {
+    if (invalidation) { await invalidation }
+    let data: unknown
+    try {
+      data = await apiRequest<unknown>('/api/org-feed')
+    } catch (error) {
+      // An explicit denial must not trigger a second read through the fallback.
+      if (error instanceof ApiRequestError && (error.status === 401 || error.status === 403)) { throw error }
       return null
-    },
-    () => {
-      if (cache.get(profile)?.request === request) {
-        cache.delete(profile)
-      }
-      return null
-    },
-  )
-  cache.set(profile, { expires: Date.now() + CACHE_TTL_MS, request })
+    }
+    if (pending.get(profile) !== request || profile.org_id !== orgId || !isValidPayload(data, orgId)) {
+      throw new Error('The feed changed. Refresh to load the current workspace.')
+    }
+    return data
+  }
+  const request: Promise<OrgFeedPayload | null> = read().finally(() => {
+    if (pending.get(profile) === request) { pending.delete(profile) }
+  })
+  pending.set(profile, request)
   return request
 }
 
 export function notifyOrgFeedInvalidation(): void {
   invalidateOrgFeedCache()
   if (apiConfigured) {
-    void apiRequest('/api/org-feed/invalidate', { method: 'POST' }).catch(() => undefined)
+    // Wait for the editor's invalidation before its next read, without delaying the saved edit.
+    const update = apiRequest('/api/org-feed/invalidate', { method: 'POST' }).catch(() => undefined)
+    invalidation = update
+    void update.then(() => {
+      if (invalidation === update) { invalidation = undefined }
+    })
   }
 }

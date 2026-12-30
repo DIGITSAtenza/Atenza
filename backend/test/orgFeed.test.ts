@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/index'
 import type { Env, OrgFeedKv } from '../src/env'
 import { resetJwksCacheForTests } from '../src/lib/jwks'
-import { resetOrgFeedCachesForTests } from '../src/lib/orgFeedCache'
+import { getOrgFeed, invalidateOrgFeed, resetOrgFeedCachesForTests } from '../src/lib/orgFeedCache'
 
 const app = createApp()
 const SUPABASE_URL = 'https://example.supabase.co'
@@ -31,7 +31,6 @@ interface TestJwtPayload {
 function createMemoryKv() {
   const store = new Map<string, string>()
   const puts: { key: string; value: string; options?: MemoryKvOptions }[] = []
-  const deletes: string[] = []
   const kv: OrgFeedKv = {
     async get<ExpectedValue = unknown>(key: string, _type: 'json'): Promise<ExpectedValue | null> {
       const value = store.get(key)
@@ -44,12 +43,8 @@ function createMemoryKv() {
       store.set(key, value)
       puts.push({ key, value, options })
     },
-    async delete(key: string): Promise<void> {
-      store.delete(key)
-      deletes.push(key)
-    },
   }
-  return { kv, store, puts, deletes }
+  return { kv, store, puts }
 }
 
 function toBase64Url(input: ArrayBuffer | string): string {
@@ -178,7 +173,7 @@ describe('GET /api/org-feed', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store')
   })
 
-  it('verifies ES256 JWT locally, caches org feed in KV (60s TTL), and serves repeat hits with 0 Supabase calls', async () => {
+  it('rechecks membership on every hit while reusing signing keys and feed data', async () => {
     const key = await generateEs256Key('kid-1')
     const { kv, puts } = createMemoryKv()
     const env: Env = {
@@ -229,7 +224,7 @@ describe('GET /api/org-feed', () => {
 
     // Verify per-user membership is NEVER written to KV (preserves 1,000 writes/day cap).
     expect(puts.some((p) => p.key.startsWith('member:'))).toBe(false)
-    const feedPut = puts.find((p) => p.key === 'org-feed:1')
+    const feedPut = puts.find((p) => p.key.startsWith('org-feed:1:'))
     expect(feedPut?.options?.expirationTtl).toBe(60)
     expect(puts.find((p) => p.key === 'jwks:v1')?.options?.expirationTtl).toBe(3600)
 
@@ -237,7 +232,41 @@ describe('GET /api/org-feed', () => {
     const second = await app.request('/api/org-feed', { headers: { Authorization: `Bearer ${token}` } }, env)
     expect(second.status).toBe(200)
     expect(second.headers.get('x-org-feed-cache')).toBe('HIT')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      `${SUPABASE_URL}/rest/v1/rpc/list_my_organizations`,
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Bearer ${token}` }) }),
+    )
+  })
+
+  it('honors a workspace switch and subsequent removal even while both feeds are warm', async () => {
+    const { kv, store } = createMemoryKv()
+    const env: Env = {
+      SUPABASE_URL, SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ORG_FEED_CACHE: kv,
+    }
+    const key = await generateEs256Key('membership')
+    const token = await signJwt(key.privateKey, { alg: 'ES256', kid: key.kid }, {
+      sub: USER_A, iss: `${SUPABASE_URL}/auth/v1`, aud: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600,
+    })
+    let current = 1
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/jwks.json')) { return jsonResponse({ keys: [key.publicJwk] }) }
+      if (url.endsWith('/list_my_organizations')) {
+        return jsonResponse(current ? [{ id: current, current: true, is_active: true }] : [])
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+    for (const orgId of [1, 2]) {
+      store.set(`org-feed:${orgId}:initial`, JSON.stringify({
+        orgId, events: [sampleEvent(orgId, orgId)], announcements: [], totalEvents: 1, cachedAt: 'now',
+      }))
+    }
+    const read = () => app.request('/api/org-feed', { headers: { Authorization: `Bearer ${token}` } }, env)
+    expect(await (await read()).json()).toMatchObject({ orgId: 1 })
+    current = 2
+    expect(await (await read()).json()).toMatchObject({ orgId: 2 })
+    current = 0
+    expect((await read()).status).toBe(403)
   })
 
   it('rejects expired, tampered, and wrong-issuer JWTs with 401', async () => {
@@ -504,9 +533,43 @@ describe('GET /api/org-feed', () => {
 })
 
 describe('POST /api/org-feed/invalidate', () => {
+  it('keeps a slow previous fetch from replacing the new feed after invalidation', async () => {
+    const { kv } = createMemoryKv()
+    const env: Env = {
+      SUPABASE_URL, SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ORG_FEED_CACHE: kv,
+    }
+    let release!: () => void
+    let started!: () => void
+    const blocked = new Promise<void>((resolve) => { release = resolve })
+    const loading = new Promise<void>((resolve) => { started = resolve })
+    let version = 1
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      const snapshot = version
+      if (String(input).includes('/events?')) {
+        if (snapshot === 1) {
+          started()
+          await blocked
+        }
+        return jsonResponse([sampleEvent(1, snapshot)])
+      }
+      return jsonResponse([sampleAnnouncement(snapshot)])
+    })
+    const read = () => getOrgFeed(env, 'student', 1)
+    const previous = read()
+    await loading
+    version = 2
+    await invalidateOrgFeed(env, 1)
+    expect((await read()).payload.events[0]?.id).toBe(2)
+    release()
+    await previous
+    const result = await read()
+    expect(result.cacheStatus).toBe('HIT')
+    expect(result.payload.events[0]?.id).toBe(2)
+    expect(result.payload.announcements[0]?.id).toBe(2)
+  })
+
   it('blocks regular students with 403 and lets officers invalidate their active org key', async () => {
-    const { kv, store, deletes } = createMemoryKv()
-    store.set('org-feed:1', JSON.stringify({ orgId: 1, events: [], totalEvents: 0, announcements: [], cachedAt: 'now' }))
+    const { kv, puts } = createMemoryKv()
     const env: Env = {
       SUPABASE_URL,
       SUPABASE_ANON_KEY: 'anon',
@@ -539,7 +602,7 @@ describe('POST /api/org-feed/invalidate', () => {
       env,
     )
     expect(denied.status).toBe(403)
-    expect(deletes).toEqual([])
+    expect(puts).toEqual([])
 
     isOfficer = true
     const allowed = await app.request(
@@ -548,7 +611,13 @@ describe('POST /api/org-feed/invalidate', () => {
       env,
     )
     expect(allowed.status).toBe(200)
-    expect(deletes).toEqual(['org-feed:1'])
-    expect(store.has('org-feed:1')).toBe(false)
+    expect(puts.map((put) => put.key)).toEqual(['org-feed-generation:1'])
+    vi.spyOn(kv, 'put').mockRejectedValueOnce(new Error('KV unavailable'))
+    const failed = await app.request(
+      '/api/org-feed/invalidate',
+      { method: 'POST', headers: { Authorization: 'Bearer tok' } },
+      env,
+    )
+    expect(failed.status).toBe(503)
   })
 })

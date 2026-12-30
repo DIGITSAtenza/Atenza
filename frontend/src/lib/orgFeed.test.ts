@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from './apiError'
 import type { UserProfile } from './types'
 
 const apiMock = vi.hoisted(() => ({
@@ -7,8 +8,11 @@ const apiMock = vi.hoisted(() => ({
 }))
 
 vi.mock('./api', () => apiMock)
+vi.mock('./supabase', () => ({ supabase: { from: vi.fn() } }))
 
 import { invalidateOrgFeedCache, loadOrgFeed, notifyOrgFeedInvalidation } from './orgFeed'
+import { studentEvents } from './studentEvents'
+import { supabase } from './supabase'
 
 function makeProfile(orgId: number): UserProfile {
   return {
@@ -78,7 +82,7 @@ describe('loadOrgFeed', () => {
       announcements: [],
       cachedAt: '2026-12-31T00:00:00Z',
     })
-    expect(await loadOrgFeed(profile)).toBeNull()
+    await expect(loadOrgFeed(profile)).rejects.toThrow('current workspace')
 
     apiMock.apiRequest.mockResolvedValueOnce({
       orgId: 1,
@@ -105,7 +109,30 @@ describe('loadOrgFeed', () => {
     expect((await loadOrgFeed(profile))?.totalEvents).toBe(2)
   })
 
-  it('invalidates cached responses and sends best-effort invalidation request', async () => {
+  it('checks access again for student events and never falls back after a denial', async () => {
+    const profile = makeProfile(1)
+    apiMock.apiRequest.mockResolvedValueOnce({
+      orgId: 1, events: [], totalEvents: 1, announcements: [], cachedAt: '2026-12-31T00:00:00Z',
+    }).mockRejectedValueOnce(new ApiRequestError('Membership removed', 403))
+    expect((await studentEvents(profile)).count).toBe(1)
+    await expect(studentEvents(profile)).rejects.toMatchObject({ status: 403 })
+    expect(apiMock.apiRequest).toHaveBeenCalledTimes(2)
+    expect(supabase.from).not.toHaveBeenCalled()
+  })
+
+  it('discards an in-flight response when the workspace is reset', async () => {
+    const profile = makeProfile(1)
+    apiMock.apiRequest.mockResolvedValue({
+      orgId: 1, events: [], totalEvents: 1, announcements: [], cachedAt: '2026-12-31T00:00:00Z',
+    })
+    const previous = loadOrgFeed(profile)
+    invalidateOrgFeedCache()
+    const current = loadOrgFeed(profile)
+    await expect(previous).rejects.toThrow('current workspace')
+    expect((await current)?.orgId).toBe(1)
+  })
+
+  it('holds the next feed read until the editor’s invalidation finishes', async () => {
     const profile = makeProfile(1)
     apiMock.apiRequest.mockResolvedValue({
       orgId: 1,
@@ -114,10 +141,14 @@ describe('loadOrgFeed', () => {
       announcements: [],
       cachedAt: '2026-12-31T00:00:00Z',
     })
-    await loadOrgFeed(profile)
+    let finish!: () => void
+    apiMock.apiRequest.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve }))
     notifyOrgFeedInvalidation()
     expect(apiMock.apiRequest).toHaveBeenCalledWith('/api/org-feed/invalidate', { method: 'POST' })
-    await loadOrgFeed(profile)
-    expect(apiMock.apiRequest).toHaveBeenCalledTimes(3)
+    const read = loadOrgFeed(profile)
+    expect(apiMock.apiRequest).toHaveBeenCalledTimes(1)
+    finish()
+    expect((await read)?.orgId).toBe(1)
+    expect(apiMock.apiRequest).toHaveBeenCalledTimes(2)
   })
 })

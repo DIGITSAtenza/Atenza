@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invalidateStudentEvents } from '../../lib/studentEvents'
+import { notifyOrgFeedInvalidation } from '../../lib/orgFeed'
 import type { AttendanceEvent } from '../../lib/types'
 import {
   deleteEventPermanently,
@@ -170,6 +171,7 @@ export function useEventDetail(
       }
       setConfirmDeleteOpen(false)
       invalidateCacheFn()
+      notifyOrgFeedInvalidation()
       onDeleted()
       return true
     } finally {

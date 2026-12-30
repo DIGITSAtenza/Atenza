@@ -1,8 +1,6 @@
 import type { Env } from '../env'
 import { rpc, SupabaseError } from './supabase'
 
-const MEMBER_TTL_MS = 60_000
-const MAX_MEMBER_ENTRIES = 2000
 const FEED_TTL_SECONDS = 60
 const EVENT_COLUMNS =
   'id,org_id,event_id,event_name,event_date,status,description,venue,has_am_session,has_pm_session,am_timein_start,am_timein_cutoff,pm_timein_start,pm_timein_cutoff'
@@ -48,13 +46,9 @@ interface OrgSummary {
   current?: unknown
 }
 
-// Keep per-user membership lookups in isolate memory (0 KV writes/user) so
-// 700+ students never exhaust Cloudflare KV's 1,000 writes/day free-tier cap.
-const memberCache = new Map<string, { orgId: number; expires: number }>()
 const inFlightFeeds = new Map<string, Promise<OrgFeedPayload>>()
 
 export function resetOrgFeedCachesForTests(): void {
-  memberCache.clear()
   inFlightFeeds.clear()
 }
 
@@ -62,8 +56,8 @@ function supabaseBase(env: Env): string {
   return env.SUPABASE_URL.replace(/\/+$/, '')
 }
 
-function orgFeedKey(orgId: number): string {
-  return `org-feed:${orgId}`
+function generationKey(orgId: number): string {
+  return `org-feed-generation:${orgId}`
 }
 
 function isValidOrgFeedPayload(value: unknown, orgId: number): value is OrgFeedPayload {
@@ -127,25 +121,8 @@ async function fetchUserJsonWithRange<T>(
   return { data, contentRange: response.headers.get('content-range') }
 }
 
-export async function resolveActiveOrg(
-  env: Env,
-  token: string,
-  authUserId: string,
-  options?: { bypassCache?: boolean; now?: number },
-): Promise<number | null> {
-  const now = options?.now ?? Date.now()
-  const cacheKey = `${supabaseBase(env)}::${authUserId}`
-
-  if (!options?.bypassCache) {
-    const cached = memberCache.get(cacheKey)
-    if (cached && cached.expires > now) {
-      return cached.orgId
-    }
-    if (cached) {
-      memberCache.delete(cacheKey)
-    }
-  }
-
+// Membership and the selected workspace can change without a new access token.
+export async function resolveActiveOrg(env: Env, token: string): Promise<number | null> {
   const rows = await rpc<OrgSummary[]>(env, token, 'list_my_organizations', {})
   if (!Array.isArray(rows)) {
     return null
@@ -158,22 +135,15 @@ export async function resolveActiveOrg(
       Number.isSafeInteger(row.id) &&
       row.id > 0,
   )
-  if (!current || typeof current.id !== 'number') {
-    memberCache.delete(cacheKey)
-    return null
-  }
-
-  if (memberCache.size >= MAX_MEMBER_ENTRIES && !memberCache.has(cacheKey)) {
-    const oldest = memberCache.keys().next().value
-    if (oldest !== undefined) {
-      memberCache.delete(oldest)
-    }
-  }
-  memberCache.set(cacheKey, { orgId: current.id, expires: now + MEMBER_TTL_MS })
-  return current.id
+  return typeof current?.id === 'number' ? current.id : null
 }
 
-async function fetchOrgFeedFromSupabase(env: Env, token: string, orgId: number): Promise<OrgFeedPayload> {
+async function fetchOrgFeedFromSupabase(
+  env: Env,
+  token: string,
+  orgId: number,
+  cacheKey: string | null,
+): Promise<OrgFeedPayload> {
   const [eventsResult, announcementsResult] = await Promise.all([
     fetchUserJsonWithRange<OrgFeedEvent[]>(
       env,
@@ -198,9 +168,9 @@ async function fetchOrgFeedFromSupabase(env: Env, token: string, orgId: number):
     cachedAt: new Date().toISOString(),
   }
 
-  if (env.ORG_FEED_CACHE) {
+  if (cacheKey && env.ORG_FEED_CACHE) {
     try {
-      await env.ORG_FEED_CACHE.put(orgFeedKey(orgId), JSON.stringify(payload), {
+      await env.ORG_FEED_CACHE.put(cacheKey, JSON.stringify(payload), {
         expirationTtl: FEED_TTL_SECONDS,
       })
     } catch {
@@ -216,41 +186,40 @@ export async function getOrgFeed(
   token: string,
   orgId: number,
 ): Promise<{ payload: OrgFeedPayload; cacheStatus: 'HIT' | 'MISS' | 'BYPASS' }> {
-  const kvKey = orgFeedKey(orgId)
+  // Pin the read and its eventual write to the same generation across Worker isolates.
+  let cacheKey: string | null = null
   if (env.ORG_FEED_CACHE) {
     try {
-      const cached = await env.ORG_FEED_CACHE.get<unknown>(kvKey, 'json')
+      const generation = await env.ORG_FEED_CACHE.get<string>(generationKey(orgId), 'json')
+      cacheKey = `org-feed:${orgId}:${generation ?? 'initial'}`
+      const cached = await env.ORG_FEED_CACHE.get<unknown>(cacheKey, 'json')
       if (isValidOrgFeedPayload(cached, orgId)) {
         return { payload: cached, cacheStatus: 'HIT' }
       }
     } catch {
-      // Fall through to Supabase on KV read failure.
+      cacheKey = null
     }
   }
 
-  const flightKey = `${supabaseBase(env)}::${orgId}`
+  const flightKey = `${supabaseBase(env)}::${cacheKey ?? `bypass:${orgId}`}`
   let pending = inFlightFeeds.get(flightKey)
   if (!pending) {
-    pending = fetchOrgFeedFromSupabase(env, token, orgId).finally(() => {
-      inFlightFeeds.delete(flightKey)
+    pending = fetchOrgFeedFromSupabase(env, token, orgId, cacheKey).finally(() => {
+      if (inFlightFeeds.get(flightKey) === pending) {
+        inFlightFeeds.delete(flightKey)
+      }
     })
     inFlightFeeds.set(flightKey, pending)
   }
 
   const payload = await pending
-  return { payload, cacheStatus: env.ORG_FEED_CACHE ? 'MISS' : 'BYPASS' }
+  return { payload, cacheStatus: cacheKey ? 'MISS' : 'BYPASS' }
 }
 
 export async function invalidateOrgFeed(env: Env, orgId: number): Promise<void> {
-  inFlightFeeds.delete(`${supabaseBase(env)}::${orgId}`)
-  if (!env.ORG_FEED_CACHE) {
-    return
-  }
-  try {
-    await env.ORG_FEED_CACHE.delete(orgFeedKey(orgId))
-  } catch {
-    // Best-effort invalidation; TTL expires within 60 seconds.
-  }
+  inFlightFeeds.delete(`${supabaseBase(env)}::bypass:${orgId}`)
+  // Only invalidations write this pointer. Older payloads expire on their own.
+  await env.ORG_FEED_CACHE?.put(generationKey(orgId), JSON.stringify(crypto.randomUUID()))
 }
 
 export async function canInvalidateOrgFeed(env: Env, token: string): Promise<boolean> {

@@ -6,7 +6,6 @@ export interface AuthUser {
 export interface OrgFeedKv {
   get: <ExpectedValue = unknown>(key: string, type: 'json') => Promise<ExpectedValue | null>
   put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>
-  delete: (key: string) => Promise<void>
 }
 
 export interface Env {

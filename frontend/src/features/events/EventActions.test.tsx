@@ -4,11 +4,13 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import EventActions from './EventActions'
+import { notifyOrgFeedInvalidation } from '../../lib/orgFeed'
 import { isUpcomingEvent } from './lifecycle'
 
 const { rpc, invalidate } = vi.hoisted(() => ({ rpc: vi.fn(), invalidate: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ supabase: { rpc } }))
 vi.mock('../../lib/studentEvents', () => ({ invalidateStudentEvents: invalidate }))
+vi.mock('../../lib/orgFeed', () => ({ notifyOrgFeedInvalidation: vi.fn() }))
 
 const event = { event_id: 'EVT-1', event_name: 'Assembly', event_date: '2026-12-28', status: 'upcoming' }
 const confirmed = { data: { event_id: 'EVT-1', org_id: 7, status: 'cancelled' }, error: null }
@@ -103,6 +105,7 @@ it('requires a trimmed reason, prevents concurrent requests, then invalidates an
   expect(document.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(true)
   await act(async () => finish(confirmed))
   expect(invalidate).toHaveBeenCalledOnce()
+  expect(notifyOrgFeedInvalidation).toHaveBeenCalledOnce()
   expect(refresh).toHaveBeenCalledOnce()
   expect(document.querySelector('dialog')).toBeNull()
 })

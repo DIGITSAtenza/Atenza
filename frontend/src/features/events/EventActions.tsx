@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
 import { invalidateStudentEvents } from '../../lib/studentEvents'
+import { notifyOrgFeedInvalidation } from '../../lib/orgFeed'
 import type { AttendanceEvent } from '../../lib/types'
 import Modal from '../../components/Modal'
 import { manilaDate } from '../../lib/attendanceDate'
@@ -75,6 +76,7 @@ function EventControls({ event, orgId, onRefresh }: Props) {
         return
       }
       invalidateStudentEvents()
+      notifyOrgFeedInvalidation()
       setAction(null)
       setReason('')
       onRefresh()

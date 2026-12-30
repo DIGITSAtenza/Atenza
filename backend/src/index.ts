@@ -269,23 +269,16 @@ export function createApp() {
     }
 
     const jwtCheck = await verifySupabaseJwt(c.env, token)
-    let authUserId: string
     if (jwtCheck.status === 'invalid') {
       return c.json({ error: 'Invalid or expired session' }, 401)
     }
-    if (jwtCheck.status === 'verified') {
-      authUserId = jwtCheck.user.id
-    } else {
-      const authUser = await getAuthUser(c.env, token)
-      if (!authUser) {
-        return c.json({ error: 'Invalid or expired session' }, 401)
-      }
-      authUserId = authUser.id
+    if (jwtCheck.status === 'fallback' && !(await getAuthUser(c.env, token))) {
+      return c.json({ error: 'Invalid or expired session' }, 401)
     }
 
     let orgId: number | null
     try {
-      orgId = await resolveActiveOrg(c.env, token, authUserId)
+      orgId = await resolveActiveOrg(c.env, token)
     } catch (error) {
       if (error instanceof SupabaseError) {
         return c.json({ error: 'Unable to verify organization access' }, error.status === 401 ? 401 : 502)
@@ -308,18 +301,22 @@ export function createApp() {
     }
   })
 
-  // Immediate cache bust for officers who just created an event or announcement.
+  // Advance this organization's feed generation after an authorized change.
   app.post('/api/org-feed/invalidate', requireUser, async (c) => {
     c.header('Cache-Control', 'private, no-store')
     const token = c.get('token')
-    const orgId = await resolveActiveOrg(c.env, token, c.get('authUser').id, { bypassCache: true })
+    const orgId = await resolveActiveOrg(c.env, token)
     if (orgId === null) {
       return c.json({ error: 'Active organization membership required' }, 403)
     }
     if (!(await canInvalidateOrgFeed(c.env, token))) {
       return c.json({ error: 'Officer access required' }, 403)
     }
-    await invalidateOrgFeed(c.env, orgId)
+    try {
+      await invalidateOrgFeed(c.env, orgId)
+    } catch {
+      return c.json({ error: 'Unable to refresh the cached feed' }, 503)
+    }
     return c.json({ ok: true, orgId })
   })
 
