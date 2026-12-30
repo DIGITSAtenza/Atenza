@@ -1,107 +1,82 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { describe, expect, it, vi } from 'vitest'
-import type { AttendanceEvent } from '../../lib/types'
+import { createClient } from '@supabase/supabase-js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { manilaDate } from '../../lib/attendanceDate'
 
 vi.mock('../../lib/supabase', () => ({ supabase: {} }))
 
 import { loadRecentScans, loadScannerEvents } from './scannerData'
 
-function makeEvent(i: number, event_id = `EVT-${i}`): AttendanceEvent {
-  return {
-    id: i,
-    event_id,
-    event_name: `Event ${i}`,
-    event_date: '2026-08-20',
-    description: null,
-    venue: 'Hall',
-    has_am_session: 1,
-    has_pm_session: 0,
-    am_timein_start: null,
-    am_timein_cutoff: null,
-    am_timeout_start: null,
-    am_timeout_cutoff: null,
-    pm_timein_start: null,
-    pm_timein_cutoff: null,
-    pm_timeout_start: null,
-    pm_timeout_cutoff: null,
-    status: 'active',
-    verify_identity: false,
-    created_by: 1,
-    created_at: null,
-  }
+const request = vi.fn<typeof fetch>()
+const client = createClient('https://scanner.invalid', 'test', {
+  auth: { persistSession: false, autoRefreshToken: false },
+  global: { fetch: request },
+})
+
+function params(index: number) {
+  return Object.fromEntries(new URL(String(request.mock.calls[index][0])).searchParams)
 }
 
-describe('scannerData', () => {
-  it('fetches open org events and looks up a saved event outside the top 50', async () => {
-    const fifty = Array.from({ length: 50 }, (_, i) => makeEvent(i + 1))
-    const older = makeEvent(99, 'EVT-SAVED')
-    let calls = 0
-    const client = {
-      from: vi.fn(() => {
-        calls += 1
-        if (calls === 1) {
-          return {
-            select: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            not: vi.fn().mockReturnThis(),
-            order: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockReturnThis(),
-            returns: vi.fn().mockResolvedValue({ data: fifty, error: null }),
-          }
-        }
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          not: vi.fn().mockReturnThis(),
-          maybeSingle: vi.fn().mockResolvedValue({ data: older, error: null }),
-        }
-      }),
-    } as unknown as SupabaseClient
+const future = Array.from({ length: 100 }, (_, i) => ({
+  id: i + 1,
+  event_id: `EVT-${i + 1}`,
+  event_name: `Event ${i + 1}`,
+  event_date: '2099-08-20',
+}))
+const today = {
+  id: 104, event_id: 'EVT-TODAY', event_name: 'Assembly', event_date: manilaDate(),
+  verify_identity: true, station_names: ['Gate A'],
+}
 
-    const result = await loadScannerEvents(1, 'EVT-SAVED', client)
-    expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.events).toHaveLength(51)
-      expect(result.selected?.event_id).toBe('EVT-SAVED')
-      expect(result.missingSelected).toBe(false)
-    }
+beforeEach(() => {
+  request.mockReset()
+})
+
+describe('scannerData', () => {
+  it('puts today first on a fresh scanner even with a full page of future events', async () => {
+    request.mockResolvedValueOnce(Response.json(future)).mockResolvedValueOnce(Response.json([
+      { ...today, id: 102, event_id: 'EVT-PAST', event_date: '2020-01-01' }, today,
+    ]))
+
+    const result = await loadScannerEvents(9, '', client)
+    expect(result).toMatchObject({ ok: true, selected: null, missingSelected: false })
+    if (!result.ok) { return }
+    expect(result.events).toHaveLength(102)
+    expect(result.events[0]).toEqual(today)
+    expect(result.events.at(-1)?.event_id).toBe('EVT-PAST')
+    const scope = { org_id: 'eq.9', status: 'not.in.(completed,cancelled)', order: 'id.asc', limit: '100' }
+    expect(params(0)).toMatchObject(scope)
+    expect(params(1)).toMatchObject({ ...scope, id: 'gt.100' })
   })
 
-  it('flags missing saved events and scopes recent scans to scanned_by for non-admins', async () => {
-    const missingClient = {
-      from: vi.fn(() => ({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        not: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        returns: vi.fn().mockResolvedValue({ data: [makeEvent(1)], error: null }),
-      })),
-    } as unknown as SupabaseClient
+  it('restores the saved event from a later page and detects a closed selection', async () => {
+    request.mockResolvedValueOnce(Response.json(future)).mockResolvedValueOnce(Response.json([today]))
+    const result = await loadScannerEvents(1, today.event_id, client)
+    expect(result).toMatchObject({ ok: true, selected: today, missingSelected: false })
 
-    const res = await loadScannerEvents(1, 'EVT-CLOSED', missingClient)
-    expect(res.ok && res.missingSelected).toBe(true)
+    request.mockResolvedValueOnce(Response.json([today]))
+    expect(await loadScannerEvents(1, 'EVT-CLOSED', client)).toMatchObject({
+      ok: true, selected: null, missingSelected: true,
+    })
+  })
 
-    const eqCalls: [string, unknown][] = []
-    const scanQuery = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn((col: string, val: unknown) => {
-        eqCalls.push([col, val])
-        return scanQuery
-      }),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      returns: vi.fn().mockResolvedValue({ data: [], error: null }),
-    }
-    const scanClient = { from: vi.fn(() => scanQuery) } as unknown as SupabaseClient
+  it('does not discard a saved selection if a later page fails', async () => {
+    request.mockResolvedValueOnce(Response.json(future))
+      .mockResolvedValueOnce(Response.json({ message: 'Unavailable' }, { status: 403 }))
+    expect(await loadScannerEvents(9, today.event_id, client)).toEqual({
+      ok: false, error: 'Cannot load events. Reconnect and reload.',
+    })
+  })
 
-    const nonAdmin = await loadRecentScans(2, 'EVT-1', 42, false, scanClient)
+  it('scopes recent scans to the event and to scanned_by for non-admins', async () => {
+    request.mockImplementation(async () => Response.json([]))
+    const nonAdmin = await loadRecentScans(2, 'EVT-1', 42, false, client)
     expect(nonAdmin).toEqual({ ok: true, rows: [] })
-    expect(eqCalls).toContainEqual(['scanned_by', 42])
+    const scope = { org_id: 'eq.2', event_id: 'eq.EVT-1' }
+    expect(params(0)).toMatchObject({ ...scope, scanned_by: 'eq.42' })
 
-    eqCalls.length = 0
-    const admin = await loadRecentScans(2, 'EVT-1', 42, true, scanClient)
+    const admin = await loadRecentScans(2, 'EVT-1', 42, true, client)
     expect(admin).toEqual({ ok: true, rows: [] })
-    expect(eqCalls.some(([col]) => col === 'scanned_by')).toBe(false)
+    expect(params(1)).toMatchObject(scope)
+    expect(params(1).scanned_by).toBeUndefined()
   })
 })

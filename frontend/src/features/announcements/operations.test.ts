@@ -1,31 +1,34 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it, vi } from 'vitest'
 import { loadAnnouncementsData, publishAnnouncement } from './operations'
 
-describe('announcement operations', () => {
-  it('separates announcement load errors from event picker errors', async () => {
-    const annQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      returns: vi.fn().mockResolvedValue({
-        data: [{ id: 1, announcement_id: 'ANN-1', event_id: 'EVT-1', title: 'Update', message: null, priority: 'normal', created_at: '2026-08-20T08:00:00Z' }],
-        error: null,
-      }),
-    }
-    const eventsQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      returns: vi.fn().mockResolvedValue({
-        data: null,
-        error: { message: 'Failed to fetch' },
-      }),
-    }
-    const client = {
-      from: vi.fn((table: string) => (table === 'announcements' ? annQuery : eventsQuery)),
-    } as unknown as SupabaseClient
+function testClient(request: typeof fetch) {
+  return createClient('https://announcements.invalid', 'test', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: request },
+  })
+}
 
-    const result = await loadAnnouncementsData(client)
+describe('announcement operations', () => {
+  it('limits both lists to the active workspace even when a super-admin can read both', async () => {
+    const client = testClient(async (url) => {
+      const { pathname, searchParams } = new URL(String(url))
+      const table = pathname.split('/').at(-1)
+      const org = searchParams.get('org_id')
+      const rows = [7, 9].filter(id => !org || org === `eq.${id}`)
+      return Response.json(rows.map(id => ({ event_id: `${table}-${id}` })))
+    })
+    const result = await loadAnnouncementsData(client, 9)
+    expect(result.items).toEqual([{ event_id: 'announcements-9' }])
+    expect(result.events).toEqual([{ event_id: 'events-9' }])
+  })
+
+  it('separates announcement load errors from event picker errors', async () => {
+    const client = testClient(async (url) => new URL(String(url)).pathname.endsWith('/events')
+      ? Response.json({ message: 'Failed to fetch' }, { status: 400 })
+      : Response.json([{ id: 1, event_id: 'EVT-1', title: 'Update' }]))
+
+    const result = await loadAnnouncementsData(client, 9)
     expect(result.items).toHaveLength(1)
     expect(result.itemsError).toBeNull()
     expect(result.events).toEqual([])
@@ -33,10 +36,10 @@ describe('announcement operations', () => {
   })
 
   it('publishes announcements via create_announcement RPC and maps errors', async () => {
-    const rpc = vi.fn()
-      .mockResolvedValueOnce({ error: null })
-      .mockResolvedValueOnce({ error: { message: 'Officer access required' } })
-    const client = { rpc } as unknown as SupabaseClient
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ message: 'Officer access required' }, { status: 403 }))
+    const client = testClient(request)
 
     const ok = await publishAnnouncement(client, {
       event_id: 'EVT-1',
@@ -45,12 +48,15 @@ describe('announcement operations', () => {
       priority: 'high',
     })
     expect(ok).toEqual({ ok: true, error: null })
-    expect(rpc).toHaveBeenCalledWith('create_announcement', {
+    const [url, init] = request.mock.calls[0]
+    expect(new URL(String(url)).pathname).toBe('/rest/v1/rpc/create_announcement')
+    expect(init?.method).toBe('POST')
+    expect(init?.body).toBe(JSON.stringify({
       p_event_id: 'EVT-1',
       p_title: 'Venue changed',
       p_message: 'Room 401',
       p_priority: 'high',
-    })
+    }))
 
     const denied = await publishAnnouncement(client, {
       event_id: 'EVT-1',

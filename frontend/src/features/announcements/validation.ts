@@ -21,13 +21,13 @@ export function hasDraftContent(draft: AnnouncementDraft): boolean {
 
 export function validateAnnouncementDraft(
   draft: AnnouncementDraft,
-  events?: readonly AnnouncementEventOption[],
+  events: readonly AnnouncementEventOption[],
 ): ValidationResult {
   const event_id = draft.event_id.trim()
   if (!event_id) {
     return { ok: false, error: 'Please select an event for this announcement.' }
   }
-  if (events && events.length > 0 && !events.some((ev) => ev.event_id === event_id)) {
+  if (!events.some((ev) => ev.event_id === event_id)) {
     return { ok: false, error: 'The selected event is not available in this organization.' }
   }
 

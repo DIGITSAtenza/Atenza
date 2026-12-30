@@ -14,18 +14,20 @@ export interface PublishAnnouncementResult {
   error: string | null
 }
 
-export async function loadAnnouncementsData(client: SupabaseClient): Promise<AnnouncementsLoadResult> {
+export async function loadAnnouncementsData(client: SupabaseClient, orgId: number): Promise<AnnouncementsLoadResult> {
   try {
     const [annRes, eventsRes] = await Promise.all([
       client
         .from('announcements')
         .select('*, events(event_name)')
+        .eq('org_id', orgId)
         .order('created_at', { ascending: false })
         .limit(50)
         .returns<AnnouncementRow[]>(),
       client
         .from('events')
         .select('event_id, event_name, event_date')
+        .eq('org_id', orgId)
         .order('event_date', { ascending: false })
         .returns<AnnouncementEventOption[]>(),
     ])

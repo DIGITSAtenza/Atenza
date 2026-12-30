@@ -9,7 +9,7 @@
 
 ## Frontend (Astro/React/TS)
 
-- Stack: Astro 5 + React 19 islands + TypeScript + Tailwind v4.
+- The frontend uses Astro 7, React 19 islands, TypeScript and Tailwind v4.
 - Keep business rules out of presentational components when possible; shared logic belongs in `frontend/src/lib/`.
 - Reuse UI presets from `frontend/src/lib/ui.ts`; avoid conflicting utility classes.
 - Keep route guards and role checks consistent with `frontend/src/lib/types.ts`.
