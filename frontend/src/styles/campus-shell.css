@@ -346,6 +346,8 @@ body.app-authenticated {
   color: var(--campus-sub);
 }
 .campus-org-switch {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 6px;
   margin: 4px 8px 10px;
@@ -353,7 +355,12 @@ body.app-authenticated {
   font-weight: 700;
   color: var(--campus-sub);
 }
+.campus-org-switch label { min-width: 0; }
 .campus-org-switch select {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 6px;
+  text-overflow: ellipsis;
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
@@ -451,6 +458,18 @@ body.app-authenticated {
   color: var(--campus-ink);
   box-shadow: var(--campus-shadow);
   font-size: 0.85rem;
+}
+.workspace-notice {
+  position: fixed;
+  z-index: 110;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .campus-toast--error {
   border-color: #c43d4c;
