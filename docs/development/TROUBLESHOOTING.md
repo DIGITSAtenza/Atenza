@@ -5,8 +5,8 @@
 | Problem | Fix |
 |---|---|
 | `npm.ps1 cannot be loaded` / script disabled | Use `npm.cmd` and `npx.cmd` on Windows. |
-| `node` version errors | Install Node 22. Check with `node --version`. |
-| `npm.cmd ci` fails | Delete `node_modules` only if needed, confirm Node 22, then retry `npm.cmd ci`. |
+| `node` version errors | Install the latest Node.js 22 release (at least 22.23.4). Check with `node --version`. |
+| `npm.cmd ci` fails | Confirm the Node.js version above, then retry `npm.cmd ci`. |
 | App loads but login fails | Check `frontend/.env.local` has correct `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. |
 | Local API calls fail | Start backend (`npm.cmd run dev` in `backend`) and set `VITE_API_BASE=http://localhost:8787`. |
 

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { manilaDate } from '../../lib/attendanceDate'
 import { supabase } from '../../lib/supabase'
 import type { AttendanceEvent, AttendanceRecord } from '../../lib/types'
 
@@ -7,11 +8,16 @@ export type RecentScanRow = Pick<
   'id' | 'student_id' | 'student_name' | 'section' | 'session_type' | 'scan_time' | 'status'
 >
 
+export type ScannerEvent = Pick<
+  AttendanceEvent,
+  'id' | 'event_id' | 'event_name' | 'event_date' | 'verify_identity' | 'station_names'
+>
+
 export type ScannerEventsResult =
   | {
       ok: true
-      events: AttendanceEvent[]
-      selected: AttendanceEvent | null
+      events: ScannerEvent[]
+      selected: ScannerEvent | null
       missingSelected: boolean
     }
   | {
@@ -29,41 +35,34 @@ export async function loadScannerEvents(
   client: SupabaseClient = supabase,
 ): Promise<ScannerEventsResult> {
   try {
-    const { data, error } = await client
-      .from('events')
-      .select('*')
-      .eq('org_id', orgId)
-      .not('status', 'in', '(completed,cancelled)')
-      .order('event_date', { ascending: false })
-      .limit(50)
-      .returns<AttendanceEvent[]>()
-
-    if (error) {
-      return { ok: false, error: 'Cannot load events. Reconnect and reload.' }
-    }
-
-    const events = [...(data ?? [])]
-    let selected = selectedEventId
-      ? events.find((event) => event.event_id === selectedEventId) ?? null
-      : null
-
-    if (selectedEventId && !selected && events.length === 50) {
-      const lookup = await client
+    const events: ScannerEvent[] = []
+    const pageSize = 100
+    for (;;) {
+      const query = client
         .from('events')
-        .select('*')
+        .select('id,event_id,event_name,event_date,verify_identity,station_names')
         .eq('org_id', orgId)
-        .eq('event_id', selectedEventId)
         .not('status', 'in', '(completed,cancelled)')
-        .maybeSingle<AttendanceEvent>()
-
-      if (lookup.error) {
-        return { ok: false, error: 'Cannot check the saved event. Reconnect and retry.' }
+        .order('id')
+        .limit(pageSize)
+      const last = events.at(-1)
+      if (last) { query.gt('id', last.id) }
+      const { data, error } = await query.returns<ScannerEvent[]>()
+      if (error || !data) {
+        return { ok: false, error: 'Cannot load events. Reconnect and reload.' }
       }
-      if (lookup.data) {
-        selected = lookup.data
-        events.push(lookup.data)
-      }
+      events.push(...data)
+      if (data.length < pageSize) { break }
     }
+
+    // Show today and upcoming dates first, then older open events, newest first.
+    const today = manilaDate()
+    events.sort((a, b) => {
+      const past = a.event_date < today
+      if (past !== (b.event_date < today)) { return past ? 1 : -1 }
+      return past ? b.event_date.localeCompare(a.event_date) : a.event_date.localeCompare(b.event_date)
+    })
+    const selected = events.find((event) => event.event_id === selectedEventId) ?? null
 
     return {
       ok: true,

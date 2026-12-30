@@ -5,6 +5,13 @@ import { announcementErrorMessage, hasDraftContent, validateAnnouncementDraft } 
 describe('announcement validation', () => {
   const events = [{ event_id: 'EVT-1', event_name: 'General Assembly', event_date: '2026-08-20' }]
 
+  it('rejects a stale event when the current workspace has no available events', () => {
+    expect(validateAnnouncementDraft({ ...EMPTY_DRAFT, event_id: 'EVT-1', title: 'Update' }, [])).toEqual({
+      ok: false,
+      error: 'The selected event is not available in this organization.',
+    })
+  })
+
   it('validates required event, trimmed title, optional message, and priority', () => {
     expect(validateAnnouncementDraft(EMPTY_DRAFT, events)).toEqual({
       ok: false,

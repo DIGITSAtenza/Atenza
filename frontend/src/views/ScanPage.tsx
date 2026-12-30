@@ -11,12 +11,11 @@ import { ScannerStation } from '../features/attendance-stations/ScannerStation'
 import { useScannerStation } from '../features/attendance-stations/useScannerStation'
 import type { DeliveryResult } from '../features/attendance/delivery'
 import { loadRecentScans, loadScannerEvents } from '../features/attendance/scannerData'
-import type { RecentScanRow } from '../features/attendance/scannerData'
+import type { RecentScanRow, ScannerEvent } from '../features/attendance/scannerData'
 import { restoreSelection, saveSelection } from '../features/attendance/selection'
 import { manilaDate, manilaTimestamp } from '../lib/attendanceDate'
 import type { ScannerIdentity } from '../lib/scannerIdentity'
 import { SESSION_LABELS, SESSION_TYPES, isAdmin } from '../lib/types'
-import type { AttendanceEvent } from '../lib/types'
 import { useQrCamera } from '../lib/useQrCamera'
 import { useScanCooldown } from '../lib/useScanCooldown'
 
@@ -42,7 +41,7 @@ function Scanner({ owner }: { owner: ScannerIdentity }) {
     message: syncMessage,
   } = useScanSync()
 
-  const [events, setEvents] = useState<AttendanceEvent[]>([])
+  const [events, setEvents] = useState<ScannerEvent[]>([])
   const [selection, setSelection] = useState(() => restoreSelection(owner))
   const { event: selectedEvent, date: savedDate, session: sessionType } = selection
   const selectedRecord = events.find((event) => event.event_id === selectedEvent)

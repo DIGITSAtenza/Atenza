@@ -50,7 +50,7 @@ Read the [architecture](docs/technical/ARCHITECTURE.md) and [source map](docs/PR
 
 ## First contribution
 
-Install Git and Node.js 22. From a new PowerShell window:
+Install Git and the latest Node.js 22 release (at least 22.23.4). Open a new PowerShell window and run the following commands.
 
 ```powershell
 git clone https://github.com/DIGITSAtenza/Atenza.git

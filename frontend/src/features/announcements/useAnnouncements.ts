@@ -50,7 +50,8 @@ export function useAnnouncements(
   onPublished?: () => void,
   client = supabase,
 ) {
-  const scopeKey = profile ? `${profile.id}:${profile.org_id}` : ''
+  const orgId = profile?.org_id
+  const scopeKey = profile && orgId ? `${profile.id}:${orgId}` : ''
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<ScopedAnnouncements | null>(null)
   const [composerState, setComposerState] = useState<ScopedComposer>(() => emptyComposer(scopeKey))
@@ -69,13 +70,13 @@ export function useAnnouncements(
   }, [scopeKey])
 
   useEffect(() => {
-    if (!scopeKey) { return undefined }
+    if (!orgId) { return undefined }
     const seq = ++requestSeq.current
     const reqScope = scopeKey
     const reqAttempt = attempt
     let active = true
 
-    void loadAnnouncementsData(client).then((result) => {
+    void loadAnnouncementsData(client, orgId).then((result) => {
       if (!active || requestSeq.current !== seq || activeScope.current !== reqScope) {
         return
       }
@@ -83,7 +84,7 @@ export function useAnnouncements(
     })
 
     return () => { active = false }
-  }, [scopeKey, attempt, client])
+  }, [scopeKey, orgId, attempt, client])
 
   const isCurrent = loaded !== null && loaded.scopeKey === scopeKey && loaded.attempt === attempt
   const loading = Boolean(scopeKey) && !isCurrent
