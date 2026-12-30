@@ -48,7 +48,7 @@ export function studentEvents(profile: UserProfile, options?: { fresh?: boolean 
 export async function eventForQr(profile: UserProfile, id: string) {
   const { data, error } = await studentEvents(profile)
   const event = data?.find(row => row.event_id === id)
-  if (error || event) return { data: event, error }
+  if (error || event) {return { data: event, error }}
   // The link may refer to an older event or one created since the last fetch.
   return await supabase.from('events').select(columns).eq('org_id', profile.org_id).eq('event_id', id).maybeSingle()
 }

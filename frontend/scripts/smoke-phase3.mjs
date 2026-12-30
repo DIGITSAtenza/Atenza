@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
-if (!url || !anonKey) throw new Error('Missing env');
+if (!url || !anonKey) {throw new Error('Missing env');}
 
 const client = createClient(url, anonKey);
 let failed = false;
@@ -15,7 +15,7 @@ const pass = (label, ok, extra = '') => {
 const failHard = (msg) => { console.log('ABORT:', msg); process.exit(1); };
 
 const { error: loginErr } = await client.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
-if (loginErr) failHard('admin login ' + loginErr.message);
+if (loginErr) {failHard('admin login ' + loginErr.message);}
 
 // Both synthetic scans must be in the past, even when the test runs before noon.
 const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(Date.now() - 86_400_000);
@@ -40,7 +40,7 @@ const scan = (session, time) => client.rpc('record_scan', {
     p_pm_timeout_start: '16:30', p_pm_timeout_cutoff: '17:30',
   });
   pass('create_event', !!data && !error, data?.event_id ?? error?.message);
-  if (error || !data?.event_id) failHard('no event_id');
+  if (error || !data?.event_id) {failHard('no event_id');}
   eventId = data.event_id;
 }
 

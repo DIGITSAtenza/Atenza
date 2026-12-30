@@ -14,7 +14,7 @@ export function useScanCooldown() {
       const remaining = deadline.current - performance.now()
       const count = Math.max(0, Math.ceil(remaining / 1000))
       setSeconds(count)
-      if (count) timer.current = window.setTimeout(tick, remaining - (count - 1) * 1000 + 1)
+      if (count) {timer.current = window.setTimeout(tick, remaining - (count - 1) * 1000 + 1)}
     }
     tick()
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { manilaDate } from '../../lib/attendanceDate'
 import { studentEvents } from '../../lib/studentEvents'
 import type { StudentEvent } from '../../lib/studentEvents'
@@ -114,11 +114,15 @@ export function useStudentId(
     return () => { active = false }
   }, [profile, selectedEventId, qrAttempt, prepareQrFn])
 
-  const qrState: QrPreparationState = !selectedEventId
-    ? { status: 'idle' }
-    : qrRecord && qrRecord.eventId === selectedEventId && qrRecord.attempt === qrAttempt
-      ? qrRecord.state
-      : { status: 'loading' }
+  const qrState = useMemo<QrPreparationState>(
+    () =>
+      !selectedEventId
+        ? { status: 'idle' }
+        : qrRecord && qrRecord.eventId === selectedEventId && qrRecord.attempt === qrAttempt
+          ? qrRecord.state
+          : { status: 'loading' },
+    [selectedEventId, qrRecord, qrAttempt],
+  )
 
   const activeDownloadState: DownloadState =
     downloadState.eventId === selectedEventId ? downloadState.state : { status: 'idle' }

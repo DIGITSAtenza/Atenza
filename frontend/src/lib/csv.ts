@@ -31,7 +31,7 @@ export function parseCsv(text: string): Record<string, string>[] {
       row = []
     }
   }
-  if (row.length > 0 && (row.length > 1 || row[0] !== '')) rows.push(row)
+  if (row.length > 0 && (row.length > 1 || row[0] !== '')) {rows.push(row)}
 
   const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase())
   const out: Record<string, string>[] = []
@@ -40,7 +40,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     header.forEach((h, i) => {
       obj[h] = (r[i] ?? '').trim()
     })
-    if (Object.values(obj).some((v) => v !== '')) out.push(obj)
+    if (Object.values(obj).some((v) => v !== '')) {out.push(obj)}
   }
   return out
 }

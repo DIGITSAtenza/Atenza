@@ -103,8 +103,8 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
       if (receipt) {
         setResult(retrySummary(rejected.student_id, receipt))
       }
-    } catch (e) {
-      setResult({ kind: 'err', text: `Replay interrupted: ${String(e)}` })
+    } catch (error) {
+      setResult({ kind: 'err', text: `Replay interrupted: ${String(error)}` })
     } finally {
       setReviewRevision(v => v + 1)
       setWorking(false)

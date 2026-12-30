@@ -20,7 +20,7 @@ async function bearerHeader(): Promise<Record<string, string>> {
  * operations never rely on the service-role key reaching the browser.
  */
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!apiConfigured) throw new Error('API backend is not configured')
+  if (!apiConfigured) {throw new Error('API backend is not configured')}
 
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -45,7 +45,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (!response.ok) {
     const message =
       body && typeof body === 'object' && 'error' in body
-        ? String((body as { error: unknown }).error)
+        ? String((body).error)
         : `HTTP ${response.status}`
     throw new ApiRequestError(message, response.status)
   }

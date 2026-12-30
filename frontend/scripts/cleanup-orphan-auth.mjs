@@ -17,10 +17,10 @@ async function listAuthUsers() {
   let page = 1
   while (true) {
     const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 })
-    if (error) throw error
+    if (error) {throw error}
     const users = data?.users ?? []
     out.push(...users)
-    if (users.length < 1000) break
+    if (users.length < 1000) {break}
     page += 1
   }
   return out
@@ -28,7 +28,7 @@ async function listAuthUsers() {
 
 const authUsers = await listAuthUsers()
 const { data: profiles, error: pErr } = await sb.from('users').select('auth_user_id')
-if (pErr) throw pErr
+if (pErr) {throw pErr}
 const claimed = new Set((profiles ?? []).map((r) => r.auth_user_id).filter(Boolean))
 
 const orphans = authUsers.filter((u) => !claimed.has(u.id))
@@ -37,7 +37,7 @@ for (const u of orphans) {
   console.log((dryRun ? '[dry-run] ' : '') + u.id, u.email)
   if (!dryRun) {
     const { error } = await sb.auth.admin.deleteUser(u.id)
-    if (error) console.error('  failed:', error.message)
+    if (error) {console.error('  failed:', error.message)}
   }
 }
-if (dryRun) console.log('Set DRY_RUN=0 to actually delete.')
+if (dryRun) {console.log('Set DRY_RUN=0 to actually delete.')}

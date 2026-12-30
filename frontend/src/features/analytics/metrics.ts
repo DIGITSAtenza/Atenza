@@ -27,7 +27,7 @@ export function buildDailySeries(rows: readonly DailyScanPoint[], today = manila
   const counts = new Map(rows.map((row) => [row.d, Number(row.cnt) || 0]))
   const anchor = Date.parse(`${today}T00:00:00Z`)
   return Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(anchor - (13 - i) * 86400000).toISOString().slice(0, 10)
+    const d = new Date(anchor - (13 - i) * 86_400_000).toISOString().slice(0, 10)
     return { d, cnt: counts.get(d) ?? 0 }
   })
 }
