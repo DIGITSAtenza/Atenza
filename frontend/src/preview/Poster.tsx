@@ -8,12 +8,28 @@ const rings = Array.from({ length: 84 }, (_, i) => {
 
 import { useId } from 'react'
 
+// Keep the headline between the organization and year, even for long event names.
+function headlineLines(title: string) {
+  const limit = 18
+  const lines: string[] = []
+  let rest = title.trim()
+  while (rest.length > limit && lines.length < 2) {
+    const space = rest.lastIndexOf(' ', limit)
+    const end = space > 0 ? space : limit
+    lines.push(rest.slice(0, end))
+    rest = rest.slice(end).trimStart()
+  }
+  lines.push(rest.length > limit ? rest.slice(0, limit - 1).trimEnd() + '…' : rest)
+  return lines
+}
+
 export default function Poster({ title, year = '2027', organization = 'DIGITS / LNU' }: {
   title?: string; year?: string; organization?: string
 }) {
   const id = useId()
   const headline = (title || 'IT WEEK').replace(new RegExp(`\\s+${year}$`), '').toUpperCase()
-  const size = Math.min(113, 800 / Math.max(1, headline.length))
+  const lines = headlineLines(headline)
+  const size = lines.length === 1 ? Math.min(113, 800 / Math.max(1, headline.length)) : 110 / lines.length
   return (
     <svg
       viewBox="0 0 960 420"
@@ -59,9 +75,21 @@ export default function Poster({ title, year = '2027', organization = 'DIGITS / 
           {organization.toUpperCase().slice(0, 25)}
         </text>
         <g transform="translate(65 0) skewX(-6)" letterSpacing="-7" strokeWidth="4" fontSize="113">
-          <text x="0" y="190" stroke="#fff7d9" fontSize={size} letterSpacing={-size * 0.06} strokeWidth={size * 0.035} textLength="428" lengthAdjust="spacingAndGlyphs">
-            {headline}
-          </text>
+          {lines.map((line, i) => (
+            <text
+              key={i}
+              x="0"
+              y={190 - (lines.length - 1 - i) * size}
+              stroke="#fff7d9"
+              fontSize={size}
+              letterSpacing={-size * 0.06}
+              strokeWidth={size * 0.035}
+              textLength={lines.length === 1 ? 428 : Math.min(428, line.length * size * .65)}
+              lengthAdjust="spacingAndGlyphs"
+            >
+              {line}
+            </text>
+          ))}
           <text x="0" y="299" fill="#ffd15d" stroke="#ffd15d" fontSize="138">
             {year}
           </text>

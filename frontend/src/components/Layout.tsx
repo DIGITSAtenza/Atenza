@@ -333,7 +333,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="campus-menu-extras">
       {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
       <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
-      <ThemeToggle />
+      <ThemeToggle showLabel />
       <OrganizationSwitcher />
       {(installEvent || isIos) && (
         <button type="button" className="campus-navlink" onClick={() => void install()}>
@@ -440,7 +440,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <small className="muted" style={{ display: 'block', margin: '2px 0 10px' }}>{roles.join(', ') || accessLabel.toLowerCase()}</small>
                 <Link to="/settings" className="campus-navlink"><Settings />Settings</Link>
                 <OrganizationSwitcher />
-                <ThemeToggle />
+                <ThemeToggle showLabel />
                 <button type="button" className="campus-navlink" onClick={() => void logout()}><LogOut />Sign out</button>
               </div>
             )}

@@ -48,11 +48,12 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
   const available = sum(account.items.map((row) => (row.kind === 'voluntary' ? 0 : row.available)))
   const held = sum(account.items.map((row) => row.held))
 
-  const filteredAccounts = accounts.filter((entry) =>
+  const filteredAccounts = accounts.length === 1 ? accounts : accounts.filter((entry) =>
     `${entry.person.id} ${entry.person.name} ${entry.person.section}`
       .toLowerCase()
-      .includes(search.toLowerCase()),
+      .includes(search.trim().toLowerCase()),
   )
+  const matched = filteredAccounts.includes(account)
   const activity = history
     .slice()
     .reverse()
@@ -110,31 +111,41 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
     ...(isFinance ? ['Turnover', 'Imports'] : []),
   ]
 
+  function selectTool(name: string) {
+    setTab(name)
+    setReceipt(undefined)
+  }
+
   return (
     <>
-      <nav className="no-print" aria-label="Finance tools">
+      <nav className="ledger-tools no-print" aria-label="Finance tools">
         {tabs.map((name) => (
           <button
             type="button"
             aria-pressed={tab === name}
             key={name}
-            onClick={() => {
-              setTab(name)
-              setReceipt(undefined)
-            }}
+            onClick={() => selectTool(name)}
           >
             {name}
           </button>
         ))}
       </nav>
       {!receipt && (
-        <div className="line no-print">
-          <span>
-            {p.name} · {roleLabel(p)}
-          </span>
+        <div className="ledger-context no-print">
+          <span>{p.name} · {roleLabel(p)}</span>
+          <label className="ledger-tool-picker">
+            Finance tool
+            <select value={tab} onChange={(event) => selectTool(event.target.value)}>
+              {tabs.map((name) => (
+                <option key={name} value={name}>
+                  {name === 'Collections' && queued.length ? `Collections (${queued.length})` : name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
-            Clearance semester
-            <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <span className="ledger-period-label">Clearance </span>semester
+            <select aria-label="Clearance semester" value={period} onChange={(e) => setPeriod(e.target.value)}>
               {view.periods.map((item) => (
                 <option key={item}>{item}</option>
               ))}
@@ -142,7 +153,7 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
           </label>
         </div>
       )}
-      {!receipt && tab === 'Accounts' && payment && lastPayment && (
+      {!receipt && tab === 'Accounts' && matched && payment && lastPayment && (
         <div className="line no-print">
           <span>Last payment · {money(payment.cents)} · Change {money(lastPayment.change)}</span>
           <button id={'receipt-' + payment.id} type="button" onClick={() => setReceipt(payment)}>View receipt</button>
@@ -154,7 +165,7 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
         <>
           {tab === 'Accounts' && (
             <AccountsSection
-              accounts={accounts} filteredAccounts={filteredAccounts} account={account}
+              accounts={accounts} filteredAccounts={filteredAccounts} account={account} matched={matched}
               student={student} own={own} isFinance={isFinance} isRep={isRep}
               canReport={canReport} hasDesk={view.desk} period={period}
               due={due} held={held} available={available} search={search}

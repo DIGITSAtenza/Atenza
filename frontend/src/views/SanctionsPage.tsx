@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { canManageSanctions } from '../lib/types'
 import { manilaTimestamp } from '../lib/attendanceDate'
 import { balance, sanctionReport, statusLabel } from '../lib/sanctionReport'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 import { FINANCE_ENABLED } from '../lib/features'
 import Modal from '../components/Modal'
 import { loadManagementEvents } from '../features/events/management'
@@ -131,7 +131,7 @@ function Workspace(scope:Scope) {
       </div>
       {!data ? !error && <p role="status">Loading sanctions…</p> : !rows.length ? <p>No matching sanctions.</p> : <>
         <p className="small muted">{rows.length} matching records · {money(totals.collected)} collected · {money(totals.pending)} pending reconciliation</p>
-        <div className={tableWrap} role="region" aria-label="Sanction history" tabIndex={0}>
+        <TableViewport label="Sanction history">
           <table className="admin-table"><thead><tr>
             <th>Event and sanction</th>{manage && <th>Student</th>}<th>Status</th><th>Balance</th><th>Details</th>
           </tr></thead>
@@ -152,7 +152,7 @@ function Workspace(scope:Scope) {
               {row.needsReview && row.exempt && row.paidCents>0 && !row.legacy && !row.source && <p>Review the original payment in Finance before reconciliation.</p>}
             </td>
           </tr>)}</tbody></table>
-        </div>
+        </TableViewport>
         {limit<rows.length && <button type="button" className="btn" onClick={() => setLimit(n => n+50)}>Show more</button>}
       </>}
     </section>

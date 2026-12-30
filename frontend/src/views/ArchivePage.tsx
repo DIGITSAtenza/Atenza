@@ -7,7 +7,7 @@ import ReportStatus from '../features/reporting/ReportStatus'
 import { useReportExport } from '../features/reporting/useReportExport'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 import type { UserProfile } from '../lib/types'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 
 export default function ArchivePage() {
   const { profile, roles } = useAuth()
@@ -59,7 +59,7 @@ function ArchiveContent({ profile, roles }: { profile: UserProfile; roles: strin
         {archive.loading ? (
           <p className="small muted" role="status">Loading archived events…</p>
         ) : archive.events.length > 0 ? (
-          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Archived events" tabIndex={0}>
+          <TableViewport label="Archived events">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -122,7 +122,7 @@ function ArchiveContent({ profile, roles }: { profile: UserProfile; roles: strin
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         ) : (
           <div className="empty-state">
             <div className="empty-state-icon"><Archive aria-hidden="true" /></div>

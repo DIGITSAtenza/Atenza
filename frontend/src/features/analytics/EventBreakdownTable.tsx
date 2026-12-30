@@ -1,4 +1,4 @@
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import type { EventAnalyticsRow } from './model'
 
 interface Props {
@@ -12,12 +12,7 @@ export default function EventBreakdownTable({ events }: Props) {
         <h2>Event breakdown</h2>
         <span className="small muted">Sorted by date</span>
       </div>
-      <div
-        className={`table-responsive ${tableWrap}`}
-        role="region"
-        aria-label="Event attendance breakdown"
-        tabIndex={0}
-      >
+      <TableViewport label="Event attendance breakdown">
         <table className="admin-table">
           <thead>
             <tr>
@@ -56,7 +51,7 @@ export default function EventBreakdownTable({ events }: Props) {
             )}
           </tbody>
         </table>
-      </div>
+      </TableViewport>
     </section>
   )
 }

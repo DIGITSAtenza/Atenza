@@ -4,7 +4,7 @@ import { ArrowLeft, Trash2, X } from 'lucide-react'
 import Modal from '../../components/Modal'
 import type { UserProfile } from '../../lib/types'
 import { ALL_OFFICER_ROLES, YEAR_LEVELS } from '../../lib/types'
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import { YEAR_ORDER } from './types'
 import type { RecordSet } from './types'
 
@@ -90,24 +90,6 @@ export function AdminOfficersSection({
           <p className="welcome-sub">Assign and remove officer roles</p>
         </div>
         <div className="admin-header-actions">
-          <button
-            type="button"
-            className="btn btn-danger btn-danger-lg"
-            onClick={() => void onDeleteAllRoles()}
-            title="Remove every officer role assignment"
-          >
-            <Trash2 aria-hidden="true" />
-            Delete All Roles
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger btn-danger-lg"
-            onClick={() => void onDeleteAllMembers()}
-            title="Delete every non-admin member account, roles, attendance and summaries"
-          >
-            <Trash2 aria-hidden="true" />
-            Delete All Members
-          </button>
           <Link to="/admin" className="btn btn-secondary">
             <ArrowLeft aria-hidden="true" />
             Back to Admin Panel
@@ -120,7 +102,7 @@ export function AdminOfficersSection({
           <h2>All Users</h2>
           <div className="section-actions">
             <input
-              type="text"
+              type="search"
               aria-label="Search users"
               placeholder="Search users…"
               value={query}
@@ -152,13 +134,8 @@ export function AdminOfficersSection({
           </span>
         </div>
 
-        <div
-          className={`table-responsive ${tableWrap}`}
-          role="region"
-          aria-label="Active officers"
-          tabIndex={0}
-        >
-          <table className="admin-table">
+        <TableViewport label="Users and officer roles">
+          <table className="admin-table roster-table">
             <thead>
               <tr>
                 <th>Student ID</th>
@@ -176,15 +153,15 @@ export function AdminOfficersSection({
                 const currentRole = myRoles[0] ?? ''
                 return (
                   <tr key={user.id}>
-                    <td>
+                    <td data-label="Student ID">
                       <strong>{user.student_id}</strong>
                     </td>
-                    <td>
+                    <td data-label="Name">
                       {user.last_name}, {user.first_name}
                     </td>
-                    <td>{user.section}</td>
-                    <td>{user.year_level}</td>
-                    <td>
+                    <td data-label="Section">{user.section}</td>
+                    <td data-label="Year">{user.year_level}</td>
+                    <td data-label="Roles">
                       {myRoles.length > 0 ? (
                         <span className="role-badges">
                           {myRoles.map((role) => (
@@ -197,7 +174,7 @@ export function AdminOfficersSection({
                         <span className="text-muted">No roles</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {user.is_active === 1 ? (
                         <span className="status-badge status-active">Active</span>
                       ) : (
@@ -242,8 +219,23 @@ export function AdminOfficersSection({
               )}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       </div>
+
+      <details className="task-paper">
+        <summary>Bulk removal</summary>
+        <p className="small muted">Removing roles affects every officer. Deleting members also removes their attendance records and keeps administrator accounts.</p>
+        <div className="admin-header-actions">
+          <button type="button" className="btn btn-danger" onClick={() => void onDeleteAllRoles()}>
+            <Trash2 aria-hidden="true" />
+            Delete all roles
+          </button>
+          <button type="button" className="btn btn-danger" onClick={() => void onDeleteAllMembers()}>
+            <Trash2 aria-hidden="true" />
+            Delete all members
+          </button>
+        </div>
+      </details>
 
       {modalUser && (
         <Modal titleId="roleModalTitle" dismiss={closeModal}>

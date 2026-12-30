@@ -55,7 +55,7 @@
   .sidebar-backdrop,.modal.open,.qr-result { animation:veil-in 180ms ease-out }
   .modal-content { animation:dialog-in 240ms var(--settle) }
   .flash-message { animation:rise-in 160ms ease-out }
-  .theme-toggle > span { animation:sun-moon 220ms var(--settle) }
+  .theme-toggle > span > svg { animation:sun-moon 220ms var(--settle) }
   @media (max-width:900px) {
     .sidebar.is-open { animation:drawer-in 240ms var(--settle) }
   }
@@ -71,7 +71,7 @@
 }
 
 @media (prefers-reduced-motion:reduce) {
-  body :is(.qr-result,.spinner,.flash-message,.modal-content,.sidebar-backdrop,.sidebar,.theme-toggle > span,.landing-hero h1,.landing-hero p,.landing-hero .header-actions,.steps article) { animation:none }
+  body :is(.qr-result,.spinner,.flash-message,.modal-content,.sidebar-backdrop,.sidebar,.theme-toggle > span > svg,.landing-hero h1,.landing-hero p,.landing-hero .header-actions,.steps article) { animation:none }
   body :is(.btn,.year-tab,.close,.action-card,.quick-link,.nav-link,.nav-tool,.theme-toggle,.campus-navlink,.campus-round,.campus-account,.campus-choice__option) { transition:none }
   :is(.action-card,.quick-link):hover,:is(.btn,.nav-tool,.nav-link,.action-card,.quick-link):active { transform:none }
 }

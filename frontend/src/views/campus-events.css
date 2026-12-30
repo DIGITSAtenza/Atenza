@@ -34,7 +34,7 @@
   box-shadow: none;
   background: transparent;
 }
-.campus-events .table-responsive { margin-top: 16px; }
+.campus-events .table-viewport { margin-top: 16px; }
 .campus-events .table-responsive td { overflow-wrap: normal; }
 .campus-events .home-row > * { min-width: 0; }
 @media (max-width: 540px) {
