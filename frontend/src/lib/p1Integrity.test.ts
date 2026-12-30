@@ -1,3 +1,4 @@
+import m052 from '../../supabase/migrations/052_analytics_isolation_and_permissions.sql?raw'
 import m051 from '../../supabase/migrations/051_announcements_permissions.sql?raw'
 import m050 from '../../supabase/migrations/050_organization_workspace.sql?raw'
 import m049 from '../../supabase/migrations/049_profile_email_permissions.sql?raw'
@@ -61,7 +62,7 @@ import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-051 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-052 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -79,7 +80,7 @@ test('P1 migration chain 001-051 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051, m052, m052,
     ]) {
       await db.exec(sql)
     }
@@ -265,6 +266,48 @@ test('P1 migration chain 001-051 replays cleanly and fixes summaries, roles, san
     await expect(db.query(`select public.create_announcement('EVT-MISSING', 'Missing event', 'Msg', 'normal')`)).rejects.toThrow(/Event not found/i)
     const created = (await db.query<{ title: string; priority: string }>(`select title, priority from public.create_announcement('EVT-FULL', '  Room update  ', '  Move to 401  ', 'high')`)).rows[0]
     expect(created).toEqual({ title: 'Room update', priority: 'high' })
+    await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
+
+    // Migration 052: Analytics workspace isolation & permissions.
+    await db.exec(`
+      insert into public.events (event_id, event_name, event_date, has_am_session, has_pm_session, status, org_id)
+      values ('EVT-ORG2', 'Club B Meeting', '2026-08-22', 1, 0, 'upcoming', 2)
+      on conflict (event_id) do nothing;
+      insert into public.attendance_summary (student_id, event_id, overall_status, org_id)
+      values ('2026001', 'EVT-ORG2', 'Present', 2)
+      on conflict do nothing;
+    `)
+
+    // Regular student gets org-scoped personal summary only, with empty org-wide arrays.
+    await db.exec(`set role authenticated; set test.uid = '${uidStudent}';`)
+    const studentAn = (await db.query<{ data: { is_officer: boolean; events: unknown[]; sections: unknown[]; daily: unknown[]; sessions: unknown[]; personal: { total: number; present: number } } }>(`select public.analytics_data() as data`)).rows[0].data
+    expect(studentAn.is_officer).toBe(false)
+    expect(studentAn.events).toEqual([])
+    expect(studentAn.sections).toEqual([])
+    expect(studentAn.daily).toEqual([])
+    expect(studentAn.sessions).toEqual([])
+    // 2026001 is Incomplete in org 1 (EVT-FULL) and Present in org 2 (EVT-ORG2):
+    // personal summary must strictly reflect org 1 only (no cross-org leak).
+    expect(studentAn.personal).toEqual({ total: 1, present: 0 })
+
+    // Year Representative and Class Representative are both blocked.
+    await db.exec(`reset role; insert into public.officer_roles(user_id, org_id, role) values (3, 1, 'Year Representative'); set role authenticated; set test.uid = '${uidStudent}';`)
+    await expect(db.query(`select public.analytics_data()`)).rejects.toThrow(/Representatives only have scanner access/i)
+    await db.exec(`reset role; update public.officer_roles set role = 'Class Representative' where user_id = 3 and org_id = 1; set role authenticated; set test.uid = '${uidStudent}';`)
+    await expect(db.query(`select public.analytics_data()`)).rejects.toThrow(/Representatives only have scanner access/i)
+
+    // DIGITS officer & super-admin both see ONLY their active org (never EVT-ORG2).
+    await db.exec(`reset role; update public.officer_roles set role = 'Secretary' where user_id = 3 and org_id = 1; set role authenticated; set test.uid = '${uidStudent}';`)
+    const officerAn = (await db.query<{ data: { is_officer: boolean; events: { event_id: string }[]; personal: unknown } }>(`select public.analytics_data() as data`)).rows[0].data
+    expect(officerAn.is_officer).toBe(true)
+    expect(officerAn.personal).toBeNull()
+    expect(officerAn.events.some((e) => e.event_id === 'EVT-FULL')).toBe(true)
+    expect(officerAn.events.some((e) => e.event_id === 'EVT-ORG2')).toBe(false)
+
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidAdmin1}';`)
+    const superAn = (await db.query<{ data: { is_officer: boolean; events: { event_id: string }[] } }>(`select public.analytics_data() as data`)).rows[0].data
+    expect(superAn.is_officer).toBe(true)
+    expect(superAn.events.some((e) => e.event_id === 'EVT-ORG2')).toBe(false)
     await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
   } finally {
     await db.close()
