@@ -1,62 +1,27 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Archive, Download, FileText } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
 import EventActions from '../features/events/EventActions'
+import { useEventArchive } from '../features/management/useEventArchive'
 import ReportStatus from '../features/reporting/ReportStatus'
 import { useReportExport } from '../features/reporting/useReportExport'
-import { tableWrap } from '../lib/ui'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
-
-interface ArchivedEvent {
-  event_id: string
-  event_name: string
-  event_date: string
-  venue: string | null
-  status: string
-  has_am_session: number | boolean | null
-  has_pm_session: number | boolean | null
-}
+import type { UserProfile } from '../lib/types'
+import { tableWrap } from '../lib/ui'
 
 export default function ArchivePage() {
   const { profile, roles } = useAuth()
+  if (!profile) {
+    return <p className="small muted" role="status">Loading archive…</p>
+  }
+  return <ArchiveContent key={`${profile.id}:${profile.org_id}`} profile={profile} roles={roles} />
+}
+
+function ArchiveContent({ profile, roles }: { profile: UserProfile; roles: string[] }) {
   const isOfficer = canUseOfficerTools(profile, roles)
   const canManageEvents = canCreateEvents(profile, roles)
-
-  const [events, setEvents] = useState<ArchivedEvent[]>([])
-  const [revision, setRevision] = useState(0)
-  const [conflict, setConflict] = useState<string>()
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const reports = useReportExport()
-
-  useEffect(() => {
-    if (!profile) {
-      return
-    }
-    let active = true
-    setError(null)
-    setLoading(true)
-    void supabase
-      .from('events')
-      .select('event_id, event_name, event_date, venue, status, has_am_session, has_pm_session')
-      .eq('org_id', profile.org_id)
-      .in('status', ['completed', 'cancelled'])
-      .order('event_date', { ascending: false })
-      .then(({ data, error: e }) => {
-        if (!active) {
-          return
-        }
-        if (e) {
-          setError(e.message)
-        } else {
-          setEvents((data ?? []) as ArchivedEvent[])
-        }
-        setLoading(false)
-      })
-    return () => { active = false }
-  }, [profile, revision])
+  const archive = useEventArchive(profile.org_id, profile.id)
 
   return (
     <div className="campus-task campus-management">
@@ -72,17 +37,28 @@ export default function ArchivePage() {
         </div>
       </section>
 
-      {error && <div className="flash-message flash-danger" role="alert">{error}</div>}
-      {conflict && <p role="alert">{conflict}</p>}
+      {archive.error && (
+        <div
+          className="flash-message flash-danger"
+          role="alert"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <span>{archive.error}</span>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => archive.refresh()}>
+            Retry
+          </button>
+        </div>
+      )}
+      {archive.conflict && <p role="alert">{archive.conflict}</p>}
 
       <section className="task-paper">
         <div className="section-header">
           <h2>Completed / Cancelled</h2>
-          <span className="badge badge-muted">{events.length} total</span>
+          <span className="badge badge-muted">{archive.events.length} total</span>
         </div>
-        {loading ? (
-          <p className="small muted">Loading…</p>
-        ) : events.length > 0 ? (
+        {archive.loading ? (
+          <p className="small muted" role="status">Loading archived events…</p>
+        ) : archive.events.length > 0 ? (
           <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Archived events" tabIndex={0}>
             <table className="admin-table">
               <thead>
@@ -96,7 +72,7 @@ export default function ArchivePage() {
                 </tr>
               </thead>
               <tbody>
-                {events.map((e) => (
+                {archive.events.map((e) => (
                   <tr key={e.event_id}>
                     <td>
                       <strong style={{ color: 'var(--campus-accent, var(--maroon))' }}>{e.event_name}</strong>
@@ -113,29 +89,32 @@ export default function ArchivePage() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {isOfficer && <>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            disabled={reports.busy}
-                            onClick={() => void reports.run({ kind: 'attendance', format: 'csv', eventId: e.event_id })}
-                          >
-                            <Download size={15} aria-hidden="true" /> CSV
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-ghost"
-                            disabled={reports.busy}
-                            onClick={() => void reports.run({ kind: 'attendance', format: 'pdf', eventId: e.event_id })}
-                          >
-                            <FileText size={15} aria-hidden="true" /> PDF
-                          </button>
-                        </>}
-                        {canManageEvents && profile && (
-                          <EventActions event={e} orgId={profile.org_id} onRefresh={message => {
-                            setConflict(message)
-                            setRevision(n => n + 1)
-                          }} />
+                        {isOfficer && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              disabled={reports.busy}
+                              onClick={() => void reports.run({ kind: 'attendance', format: 'csv', eventId: e.event_id })}
+                            >
+                              <Download size={15} aria-hidden="true" /> CSV
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              disabled={reports.busy}
+                              onClick={() => void reports.run({ kind: 'attendance', format: 'pdf', eventId: e.event_id })}
+                            >
+                              <FileText size={15} aria-hidden="true" /> PDF
+                            </button>
+                          </>
+                        )}
+                        {canManageEvents && (
+                          <EventActions
+                            event={e}
+                            orgId={profile.org_id}
+                            onRefresh={(message) => archive.refresh(message)}
+                          />
                         )}
                       </div>
                     </td>
