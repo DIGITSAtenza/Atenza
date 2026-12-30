@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Building2, Lock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 import { isSuperAdmin } from '../lib/types'
 import { useOrganizations } from '../features/organizations/administration'
 
@@ -94,8 +94,8 @@ function OrganizationList() {
             <p><strong>No organizations yet</strong><br />Create one above to get started.</p>
           </div>
         ) : (
-          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Organizations" tabIndex={0}>
-            <table className="admin-table">
+          <TableViewport label="Organizations">
+            <table className="admin-table roster-table">
               <thead>
                 <tr>
                   <th>ID</th>
@@ -110,13 +110,13 @@ function OrganizationList() {
               <tbody>
                 {orgs.map((o) => (
                   <tr key={o.id}>
-                    <td>{o.id}</td>
-                    <td><strong>{o.name}</strong></td>
-                    <td><code>{o.slug}</code></td>
-                    <td>{o.members}</td>
-                    <td>{o.admins || 'None assigned'}{o.pending.length>0 && <div>{o.pending.length} incomplete</div>}</td>
-                    <td>{o.events}</td>
-                    <td>
+                    <td data-label="ID">{o.id}</td>
+                    <td data-label="Name"><strong>{o.name}</strong></td>
+                    <td data-label="Slug"><code>{o.slug}</code></td>
+                    <td data-label="Active members">{o.members}</td>
+                    <td data-label="Admins">{o.admins || 'None assigned'}{o.pending.length>0 && <div>{o.pending.length} incomplete</div>}</td>
+                    <td data-label="Events">{o.events}</td>
+                    <td data-label="Status">
                       {o.is_active ? (
                         <span className="status-badge status-active">Active</span>
                       ) : (
@@ -135,7 +135,7 @@ function OrganizationList() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
       </section>
     </div>

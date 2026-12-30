@@ -4,7 +4,7 @@ import { useSanctions } from '../features/sanctions/useSanctions'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { sanctionReport } from '../lib/sanctionReport'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 
 const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const money = (cents: number) => pesos.format(cents / 100)
@@ -50,7 +50,7 @@ export default function SanctionAnalytics({ orgId }: { orgId: number }) {
             </section>
             <section className="task-paper">
               <div className="section-header"><h2>Collections by event</h2><span className="small muted">Newest events first</span></div>
-              <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Sanctions collections by event" tabIndex={0}>
+              <TableViewport label="Sanctions collections by event">
                 <table>
                   <thead><tr><th>Event</th><th>Paid / unpaid</th><th>Assessed</th><th>Collected</th><th>Outstanding</th><th>Waived</th><th>Refunded</th><th>Pending</th></tr></thead>
                   <tbody>{report.events.map(event => (
@@ -63,7 +63,7 @@ export default function SanctionAnalytics({ orgId }: { orgId: number }) {
                     </tr>
                   ))}</tbody>
                 </table>
-              </div>
+              </TableViewport>
             </section>
           </>
         )}

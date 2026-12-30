@@ -50,6 +50,7 @@ export function ActivitySection({
           Excel
         </button>
       )}
+      {!activity.length && <p className="muted">{filter ? 'No matching transactions.' : 'No transactions yet.'}</p>}
       {activity.map((entry) => (
         <article key={entry.id}>
           <strong>

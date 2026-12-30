@@ -1,5 +1,5 @@
 import { manilaTimestamp } from '../../lib/attendanceDate'
-import { tableWrap } from '../../lib/ui'
+import TableViewport from '../../components/TableViewport'
 import type { AttendanceRecord, AttendanceSummary, UserProfile } from '../../lib/types'
 import ReportStatus from '../reporting/ReportStatus'
 import type { useReportExport } from '../reporting/useReportExport'
@@ -83,12 +83,7 @@ export function EventSummaryTable({
           </p>
         </div>
       ) : (
-        <div
-          className={`${tableWrap} table-responsive`}
-          role="region"
-          aria-label="Attendance by session"
-          tabIndex={0}
-        >
+        <TableViewport label="Attendance by session">
           <table className="data-table" style={{ width: '100%', minWidth: 640 }}>
             <thead>
               <tr>
@@ -125,7 +120,7 @@ export function EventSummaryTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       )}
     </section>
   )
@@ -167,12 +162,7 @@ export function EventScanHistoryTable({
           <p>No scans to show for this event.</p>
         </div>
       ) : (
-        <div
-          className={`${tableWrap} table-responsive`}
-          role="region"
-          aria-label="Individual scans"
-          tabIndex={0}
-        >
+        <TableViewport label="Individual scans">
           <table className="data-table" style={{ width: '100%', minWidth: 520 }}>
             <thead>
               <tr>
@@ -195,7 +185,7 @@ export function EventScanHistoryTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableViewport>
       )}
     </section>
   )

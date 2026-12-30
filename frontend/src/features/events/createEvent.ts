@@ -1,3 +1,4 @@
+import { notifyOrgFeedInvalidation } from '../../lib/orgFeed'
 import { invalidateStudentEvents } from '../../lib/studentEvents'
 import { supabase } from '../../lib/supabase'
 import type { UserProfile } from '../../lib/types'
@@ -22,6 +23,7 @@ export async function createEvent(draft: EventDraft, owner: EventOwner): Promise
       return unconfirmed
     }
     invalidateStudentEvents()
+    notifyOrgFeedInvalidation()
     return null
   } catch {
     return unconfirmed

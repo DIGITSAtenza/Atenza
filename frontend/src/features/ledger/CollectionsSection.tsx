@@ -48,7 +48,9 @@ export function CollectionsSection({
     <section className="admin-section">
       <h2>{isFinance ? 'Verify collections' : 'Submit remittance'}</h2>
       <p>
-        {queued.length} pending · {money(sum(queued.map((entry) => entry.cents)))}
+        {queued.length
+          ? `${queued.length} pending · ${money(sum(queued.map((entry) => entry.cents)))}`
+          : isFinance ? 'No collections awaiting verification.' : 'No collections ready to remit.'}
       </p>
       {queued.map((entry) => (
         <article key={entry.id}>
@@ -80,7 +82,7 @@ export function CollectionsSection({
       ))}
       <button
         type="button"
-        disabled={!batch.length}
+        disabled={!batch.length || !queued.length}
         onClick={() => {
           const ref = createToken()
           const expected = sum(queued.map((entry) => (batch.includes(entry.id) ? entry.cents : 0)))

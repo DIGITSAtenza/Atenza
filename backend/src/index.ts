@@ -22,6 +22,13 @@ import {
 } from './lib/supabase'
 import { parseScanRequest, ScanValidationError } from './lib/scan'
 import type { ParsedScan, ScanRequest, ScanRpcResult } from './lib/scan'
+import { verifySupabaseJwt } from './lib/jwks'
+import {
+  canInvalidateOrgFeed,
+  getOrgFeed,
+  invalidateOrgFeed,
+  resolveActiveOrg,
+} from './lib/orgFeedCache'
 
 const MAX_BATCH_SIZE = 200
 const MAX_BODY_BYTES = 256 * 1024
@@ -226,6 +233,8 @@ export function createApp() {
         'GET /health',
         'GET /.well-known/assetlinks.json',
         'GET /api/me',
+        'GET /api/org-feed',
+        'POST /api/org-feed/invalidate',
         'POST /api/scan-qr',
         'POST /api/scan-qr/batch',
         'POST /api/finance',
@@ -248,6 +257,67 @@ export function createApp() {
     const user = c.get('authUser')
     const admin = await isAdmin(c.env, c.get('token'))
     return c.json({ user, isAdmin: admin })
+  })
+
+  // Shared org display read cache (events + announcements). Always verifies
+  // the caller's JWT and active org membership before returning cached data.
+  app.get('/api/org-feed', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    const token = getBearerToken(c.req.header('authorization'))
+    if (!token) {
+      return c.json({ error: 'Missing bearer token' }, 401)
+    }
+
+    const jwtCheck = await verifySupabaseJwt(c.env, token)
+    if (jwtCheck.status === 'invalid') {
+      return c.json({ error: 'Invalid or expired session' }, 401)
+    }
+    if (jwtCheck.status === 'fallback' && !(await getAuthUser(c.env, token))) {
+      return c.json({ error: 'Invalid or expired session' }, 401)
+    }
+
+    let orgId: number | null
+    try {
+      orgId = await resolveActiveOrg(c.env, token)
+    } catch (error) {
+      if (error instanceof SupabaseError) {
+        return c.json({ error: 'Unable to verify organization access' }, error.status === 401 ? 401 : 502)
+      }
+      throw error
+    }
+    if (orgId === null) {
+      return c.json({ error: 'Active organization membership required' }, 403)
+    }
+
+    try {
+      const { payload, cacheStatus } = await getOrgFeed(c.env, token, orgId)
+      c.header('X-Org-Feed-Cache', cacheStatus)
+      return c.json(payload)
+    } catch (error) {
+      if (error instanceof SupabaseError) {
+        return c.json({ error: 'Unable to load organization feed' }, error.status === 401 ? 401 : 502)
+      }
+      throw error
+    }
+  })
+
+  // Advance this organization's feed generation after an authorized change.
+  app.post('/api/org-feed/invalidate', requireUser, async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    const token = c.get('token')
+    const orgId = await resolveActiveOrg(c.env, token)
+    if (orgId === null) {
+      return c.json({ error: 'Active organization membership required' }, 403)
+    }
+    if (!(await canInvalidateOrgFeed(c.env, token))) {
+      return c.json({ error: 'Officer access required' }, 403)
+    }
+    try {
+      await invalidateOrgFeed(c.env, orgId)
+    } catch {
+      return c.json({ error: 'Unable to refresh the cached feed' }, 503)
+    }
+    return c.json({ ok: true, orgId })
   })
 
   // Staging-only finance ledger journal proxy.

@@ -6,6 +6,7 @@
   color: var(--text);
 }
 .ledger .line,
+.ledger .ledger-context,
 .ledger nav {
   display: flex;
   align-items: center;
@@ -14,6 +15,60 @@
   flex-wrap: wrap;
   margin: 1rem 0;
 }
+.ledger-header .task-tabs { margin-top: 12px; }
+.ledger .ledger-tool-picker, .ledger .ledger-breakdown { display: none; }
+.ledger .ledger-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.ledger .ledger-search input[type=search] { margin-bottom: 0; }
+.ledger .ledger-search > label { margin-bottom: 0; }
+.ledger .ledger-qr {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--campus-wash);
+  color: var(--campus-accent);
+  font-weight: 700;
+  padding-inline: 12px;
+  margin: 0;
+  overflow: hidden;
+}
+.ledger .ledger-qr input[type=file] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ledger .ledger-qr:focus-within { outline: 2px solid var(--campus-accent); outline-offset: 2px; }
+.ledger .ledger-qr svg { width: 20px; }
+.ledger .ledger-lookup > label { margin-top: 12px; }
+.ledger .ledger-lookup select { margin-bottom: 0; }
+.ledger .ledger-lookup #finance-reader:empty { display: none; }
+.ledger .ledger-account > h2 + p { margin-top: 3px; color: var(--campus-sub); font-size: .875rem; }
+.ledger .admin-section .ledger-recipient { margin-top: 4px; font-size: .875rem; color: var(--campus-sub); }
+.ledger-clearance { display: block; font-size: .875rem; }
+.ledger-balance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  border-block: 1px solid var(--campus-line);
+  padding-block: 12px;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-balance dt { color: var(--campus-sub); font-size: .875rem; }
+.ledger-balance dd { font-size: 1.125rem; font-weight: 750; margin: 0; }
+.ledger-balance div:last-child dd { color: var(--campus-accent); }
+.ledger .ledger-account .ledger-charges { margin-top: 0; }
 .ledger nav {
   justify-content: flex-start;
   gap: 6px;
@@ -57,11 +112,10 @@
 }
 .ledger input:not([type='checkbox']),
 .ledger select {
-  display: block;
   width: 100%;
   box-sizing: border-box;
   min-width: 0;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -69,7 +123,11 @@
   margin: 6px 0 12px;
   font: inherit;
 }
+.ledger input:not([type='checkbox']) {
+  display: block;
+}
 .ledger select {
+  display: inline-block;
   appearance: auto;
   min-height: 44px;
   white-space: nowrap;
@@ -88,9 +146,7 @@
 .ledger [role='status']:not(:empty) {
   padding: 12px 14px;
   border-radius: 10px;
-  position: sticky;
-  top: 4rem;
-  z-index: 2;
+  margin: 12px 0;
 }
 .ledger [role='status']:not(:empty) {
   background: var(--gold-soft, #fff6e7);
@@ -106,7 +162,8 @@
   outline: 3px solid var(--maroon, #800020);
   outline-offset: 2px;
 }
-html[data-theme='dark'] .ledger .admin-section {
+html[data-theme='dark'] .ledger:not(.campus-finance) .admin-section,
+html[data-theme='dark'] .ledger.campus-finance section.admin-section {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
@@ -138,6 +195,63 @@ html[data-theme='dark'] .ledger [role='alert'] {
   background: #49262f;
   border-color: #73404c;
   color: #ffb5bd;
+}
+@media screen and (max-width: 768px) {
+  .ledger nav.ledger-tools { display: none; }
+  .ledger .ledger-context {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, 45%)), 1fr));
+    gap: 8px;
+    margin: 0 0 12px;
+    align-items: end;
+  }
+  .ledger .ledger-context > span {
+    grid-column: 1 / -1;
+    color: var(--campus-sub);
+    font-size: .875rem;
+  }
+  .ledger label.ledger-tool-picker { display: block; }
+  .ledger .ledger-period-label { display: none; }
+  .ledger .ledger-context label::first-letter { text-transform: uppercase; }
+  .ledger .ledger-context select { padding: 8px; margin: 4px 0 0; }
+  .ledger .ledger-context label { font-size: .8125rem; margin: 0; }
+  .ledger :is(input:not([type=checkbox]),select) { font-size: 1rem; padding: 10px; }
+  .ledger form { align-items: end; margin-bottom: 0; }
+  .ledger form :is(input:not([type=checkbox]),select) { margin-bottom: 0; }
+  .ledger :is(button,summary) { min-height: 44px; max-width: 100%; }
+  .campus-main .ledger.campus-finance .admin-section :is(button + button, article button) { margin: 6px 6px 0 0; }
+  .ledger article label:has(input[type=checkbox]) { min-height: 44px; cursor: pointer; padding-block: 10px; }
+  .ledger .line { margin: 10px 0; gap: 6px 12px; }
+  .ledger .admin-section { margin-bottom: 12px; }
+  .ledger .admin-section pre { white-space: pre-wrap; }
+  .ledger .ledger-balance { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .ledger-balance div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .ledger-balance dd { font-size: 1rem; }
+  .ledger-balance div:last-child dd { font-size: 1.25rem; }
+  .ledger .ledger-account button { padding-inline: 10px; font-size: .875rem; font-weight: 650; }
+  .ledger .ledger-account button.ledger-breakdown {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    vertical-align: middle;
+    margin-inline-end: 8px;
+  }
+  .ledger-breakdown svg { width: 16px; }
+  .ledger-breakdown[aria-expanded=true] svg { transform: rotate(180deg); }
+  .ledger-charges[data-expanded=false] { display: none; }
+  .ledger-charges[data-expanded=true] { padding-block: 12px; }
+  .ledger .ledger-account button:last-child { vertical-align: middle; }
+  .ledger [role=alert], .ledger [role=status]:not(:empty) { top: calc(var(--phone-top) + 64px); }
+}
+@media screen and (max-width: 420px) {
+  .ledger .ledger-context select { padding-inline: 6px; }
+  .ledger form button[type=submit] { width: 100%; }
 }
 @media print {
   body:has(.ledger) :is(nav, header, footer, button, .no-print, form, [role='status']) {

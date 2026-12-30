@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Building2, Lock, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { tableWrap } from '../lib/ui'
+import TableViewport from '../components/TableViewport'
 import { isSuperAdmin } from '../lib/types'
 import { useOrganizations } from '../features/organizations/administration'
 
@@ -193,8 +193,8 @@ function OrganizationDetail({id}:{id:number}) {
             <p><strong>No members yet</strong><br />Create an org admin or add an existing student.</p>
           </div>
         ) : (
-          <div className={`table-responsive ${tableWrap}`} role="region" aria-label="Organization members" tabIndex={0}>
-            <table className="admin-table">
+          <TableViewport label="Organization members">
+            <table className="admin-table roster-table">
               <thead>
                 <tr>
                   <th>Student ID</th>
@@ -209,20 +209,20 @@ function OrganizationDetail({id}:{id:number}) {
               <tbody>
                 {members.map((m) => (
                   <tr key={m.user_id}>
-                    <td><strong>{m.users?.student_id ?? m.user_id}</strong></td>
-                    <td>
+                    <td data-label="Student ID"><strong>{m.users?.student_id ?? m.user_id}</strong></td>
+                    <td data-label="Name">
                       {m.users ? `${m.users.last_name}, ${m.users.first_name}` : '—'}
                     </td>
-                    <td>{m.users?.section ?? '—'}</td>
-                    <td>{m.users?.year_level ?? '—'}</td>
-                    <td>
+                    <td data-label="Section">{m.users?.section ?? '—'}</td>
+                    <td data-label="Year">{m.users?.year_level ?? '—'}</td>
+                    <td data-label="Role">
                       {m.is_admin ? (
                         <span className="role-badge">Org Admin</span>
                       ) : (
                         <span className="text-muted">Member</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {m.status === 'active' ? (
                         <span className="status-badge status-active">Active</span>
                       ) : (
@@ -243,7 +243,7 @@ function OrganizationDetail({id}:{id:number}) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableViewport>
         )}
       </section>
       <section className="task-paper">

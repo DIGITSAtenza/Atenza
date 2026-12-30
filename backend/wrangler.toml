@@ -9,6 +9,12 @@ SUPABASE_URL = "https://wtipcfahcisbbifqtowl.supabase.co"
 ALLOWED_ORIGINS = "https://digits-attendance.pages.dev"
 ANDROID_PACKAGE_NAME = "ph.edu.digits.attendance"
 
+# Optional KV edge cache for shared org display reads (events + announcements).
+# Create the namespace with `wrangler kv namespace create ORG_FEED_CACHE`, then uncomment:
+# [[kv_namespaces]]
+# binding = "ORG_FEED_CACHE"
+# id = "<production-kv-namespace-id>"
+
 # Secrets (never commit values):
 #   wrangler secret put SUPABASE_ANON_KEY
 #   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
@@ -28,3 +34,7 @@ enabled = true
 ALLOWED_ORIGINS = "https://atenza-staging.pages.dev"
 ANDROID_PACKAGE_NAME = "ph.edu.digits.attendance"
 FINANCE_ENABLED = "true"
+
+[[env.staging.kv_namespaces]]
+binding = "ORG_FEED_CACHE"
+id = "f8ba200c2e2f47e2b02ee5fdd68c8adb"
