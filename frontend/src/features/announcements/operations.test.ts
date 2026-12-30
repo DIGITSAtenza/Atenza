@@ -1,5 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../lib/orgFeed', () => ({
+  notifyOrgFeedInvalidation: vi.fn(),
+}))
+
 import { loadAnnouncementsData, publishAnnouncement } from './operations'
 
 function testClient(request: typeof fetch) {
