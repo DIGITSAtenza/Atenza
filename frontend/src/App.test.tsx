@@ -8,6 +8,7 @@ const { auth, pass } = vi.hoisted(() => ({
   auth: vi.fn(),
   pass: ({ children }: { children: React.ReactNode }) => children,
 }))
+vi.mock('./lib/supabase', () => ({ supabase: {} }))
 vi.mock('./context/AuthContext', () => ({ AuthProvider: pass, useAuth: auth }))
 vi.mock('./context/ScanSync', () => ({ ScanSyncProvider: pass }))
 vi.mock('./features/notifications/NotificationProvider', () => ({ NotificationProvider: pass }))

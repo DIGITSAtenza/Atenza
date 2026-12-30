@@ -49,3 +49,15 @@ it('distinguishes explicit retries and server reviews in summaries', () => {
   expect(replaySummary({ synced: 2, duplicate: 1, retryable: 3, rejected: 4, needs_review: 5, dismissed: 6 }))
     .toBe('Synced 2, duplicates 1, retry 3, rejected 4, sent for review 5, dismissed 6.')
 })
+
+it('keeps a pending scan with its original organization across workspace switches', async () => {
+  const pending = row('queued')
+  const read = vi.fn(async (officer: number | null, org: number | null, uid: string | null) =>
+    officer === pending.scanned_by && org === pending.org_id && uid === pending.auth_user_id ? [pending] : [])
+  const original = createQueueStore(2, 1, 'officer', read)
+  await original.refresh()
+  original.invalidate()
+  const next = createQueueStore(2, 2, 'officer', read)
+  expect(await next.refresh()).toEqual([])
+  expect(await createQueueStore(2, 1, 'officer', read).refresh()).toEqual([pending])
+})

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
+import { OrganizationSwitcher } from '../features/organization-workspace/OrganizationSwitcher'
+import { activeWorkspace } from '../features/organization-workspace/model'
 import {
   canAccessAdminPanel,
   canCreateEvents,
@@ -34,26 +35,11 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-interface OrgOption {
-  id: number
-  name: string
-  slug: string
-  is_active: boolean
-  is_admin: boolean
-  current: boolean
-}
-
-// Route changes remount this layout. Reuse only the current profile's display data.
-const organizationLists = new WeakMap<object, { rows: OrgOption[]; expires: number }>()
-
 export default function Layout({ children }: { children: ReactNode }) {
-  const { profile, roles, scanner, session, signOut, refreshProfile } = useAuth()
+  const { profile, roles, scanner, session, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const unread = useUnreadCount()
-  const [orgs, setOrgs] = useState<OrgOption[]>([])
-  const [currentOrgId, setCurrentOrgId] = useState<number | null>(null)
-  const [switchingOrg, setSwitchingOrg] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [rightRail, setRightRail] = useState<HTMLElement | null>(null)
   const [searching, setSearching] = useState(false)
@@ -84,33 +70,6 @@ export default function Layout({ children }: { children: ReactNode }) {
   const accountTriggerRef = useRef<HTMLButtonElement | null>(null)
   const accountMenuRef = useRef<HTMLDivElement | null>(null)
 
-  // -- organization switcher
-  useEffect(() => {
-    if (!profile) {
-      setOrgs([])
-      setCurrentOrgId(null)
-      return
-    }
-    let active = true
-    void (async () => {
-      const cached = organizationLists.get(profile)
-      let rows: OrgOption[]
-      if (cached && cached.expires > Date.now()) {
-        rows = cached.rows
-      } else {
-        const { data, error } = await supabase.rpc('list_my_organizations')
-        if (!active || error || !Array.isArray(data)) {return}
-        rows = data as OrgOption[]
-        organizationLists.set(profile, { rows, expires: Date.now() + 60_000 })
-      }
-      setOrgs(rows)
-      setCurrentOrgId(rows.find((o) => o.current)?.id ?? rows[0]?.id ?? null)
-    })()
-    return () => {
-      active = false
-    }
-  }, [profile])
-
   function showToast(message: string, kind: 'error' | 'info' = 'info') {
     const region = document.getElementById('drawer-status') ?? document.getElementById('toastRegion')
     if (!region) {return}
@@ -119,20 +78,6 @@ export default function Layout({ children }: { children: ReactNode }) {
     node.textContent = message
     region.replaceChildren(node)
     window.setTimeout(() => node.remove(), 6000)
-  }
-
-  async function switchOrg(orgId: number) {
-    if (orgId === currentOrgId) {return}
-    setSwitchingOrg(true)
-    const { error } = await supabase.rpc('switch_org', { p_org_id: orgId })
-    if (error) {
-      setSwitchingOrg(false)
-      showToast('Could not switch organizations. Check your connection and try again.', 'error')
-      return
-    }
-    setCurrentOrgId(orgId)
-    await refreshProfile()
-    window.location.assign('/')
   }
 
   useEffect(() => {
@@ -280,7 +225,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const financeLabel = financeEnabled ? 'Finance' : 'Sanctions'
   const financeTo = financeEnabled ? '/finance' : '/sanctions'
   const accessLabel = canAccessAdmin ? 'ADMIN' : isOfficer ? 'OFFICER' : representativeOnly ? 'REPRESENTATIVE' : 'STUDENT'
-  const currentOrgName = orgs.find((o) => o.id === currentOrgId)?.name
+  const currentOrgName = activeWorkspace(profile?.workspaces ?? [])?.name
   const orgName = currentOrgName || (profile?.org_id === 1 ? 'DIGITS' : 'Campus')
   const digits = profile?.org_id === 1 || orgName.toLowerCase() === 'digits'
   const initials = `${profile?.first_name?.[0] ?? ''}${profile?.last_name?.[0] ?? ''}`
@@ -368,18 +313,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       {financeEnabled && <NavLink to="/sanctions" className="campus-navlink"><Wallet />Sanctions</NavLink>}
       <NavLink to="/settings" className="campus-navlink"><Settings />Settings</NavLink>
       <ThemeToggle />
-      {orgs.length > 1 && (
-        <label className="campus-org-switch">
-          <span>Switch organization</span>
-          <select
-            value={currentOrgId ?? ''}
-            disabled={switchingOrg}
-            onChange={(e) => void switchOrg(Number(e.target.value))}
-          >
-            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-        </label>
-      )}
+      <OrganizationSwitcher />
       {(installEvent || isIos) && (
         <button type="button" className="campus-navlink" onClick={() => void install()}>
           <Download /> Install app
@@ -484,6 +418,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <strong>{fullName(profile)}</strong>
                 <small className="muted" style={{ display: 'block', margin: '2px 0 10px' }}>{roles.join(', ') || accessLabel.toLowerCase()}</small>
                 <Link to="/settings" className="campus-navlink"><Settings />Settings</Link>
+                <OrganizationSwitcher />
                 <ThemeToggle />
                 <button type="button" className="campus-navlink" onClick={() => void logout()}><LogOut />Sign out</button>
               </div>

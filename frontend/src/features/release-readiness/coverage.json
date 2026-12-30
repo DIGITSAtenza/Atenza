@@ -258,5 +258,10 @@
     "migration": "049_profile_email_permissions.sql",
     "checksum": "163de563bba5c5c70b6c965b0b4ed20f1a37eb92a188a6bb8b6d1dceac4db8af",
     "prerequisite": "048_release_safeguards.sql"
+  },
+  {
+    "migration": "050_organization_workspace.sql",
+    "checksum": "ce67cc69bba847eb1a45a15d7e42360e2579b5795e04b37bc04338f9b2b570ae",
+    "prerequisite": "049_profile_email_permissions.sql"
   }
 ]

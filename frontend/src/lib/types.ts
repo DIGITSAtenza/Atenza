@@ -1,6 +1,8 @@
+import type { Workspace } from '../features/organization-workspace/model'
 // Types mirror the public schema (snake_case columns returned by PostgREST).
 
 export interface UserProfile {
+  workspaces?: Workspace[]
   id: number
   student_id: string
   last_name: string
