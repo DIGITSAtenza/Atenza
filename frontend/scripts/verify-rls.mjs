@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
-if (!url || !anonKey) throw new Error('Missing env');
+if (!url || !anonKey) {throw new Error('Missing env');}
 
 const anon = createClient(url, anonKey);
 const check = (label, ok, detail) => console.log(`${ok ? 'PASS' : 'FAIL'}: ${label}${detail ? ' — ' + detail : ''}`);
@@ -31,7 +31,7 @@ check('anon record_scan blocked', anonScanErr !== null, anonScanErr?.message ?? 
 // 5) authenticated admin login
 const { data: auth, error: loginErr } = await anon.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
 check('admin sign in', loginErr === null, loginErr?.message ?? 'ok');
-if (loginErr) process.exit(1);
+if (loginErr) {process.exit(1);}
 
 const authed = createClient(url, anonKey, { global: { headers: { Authorization: `Bearer ${auth.session.access_token}` } } });
 

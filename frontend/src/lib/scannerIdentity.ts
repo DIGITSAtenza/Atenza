@@ -13,7 +13,7 @@ export function cacheScanner(identity: ScannerIdentity | null) {
     if (prior && (prior.id !== identity.id || prior.org_id !== identity.org_id)) { clearStations() }
   }
   try {
-    if (!identity) localStorage.removeItem(key)
+    if (!identity) {localStorage.removeItem(key)}
     else {
       const { id, org_id, auth_user_id } = identity
       localStorage.setItem(key, JSON.stringify({ id, org_id, auth_user_id }))
@@ -23,15 +23,19 @@ export function cacheScanner(identity: ScannerIdentity | null) {
 
 export function cachedScanner(uid: string): ScannerIdentity | null {
   try {
-    const value = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (value?.auth_user_id !== uid || !Number.isSafeInteger(value.id) || value.id < 1 ||
-      !Number.isSafeInteger(value.org_id) || value.org_id < 1) return null
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (
+      !value || typeof value !== 'object' ||
+      !('auth_user_id' in value) || value.auth_user_id !== uid ||
+      !('id' in value) || typeof value.id !== 'number' || !Number.isSafeInteger(value.id) || value.id < 1 ||
+      !('org_id' in value) || typeof value.org_id !== 'number' || !Number.isSafeInteger(value.org_id) || value.org_id < 1
+    ) { return null }
     return { id: value.id, org_id: value.org_id, auth_user_id: uid }
   } catch { return null }
 }
 
 export function scannerFor(uid: string, profile: UserProfile, roles: string[]): ScannerIdentity | null {
   if (profile.auth_user_id !== uid || profile.is_active !== 1 || profile.is_verified !== 1 ||
-    (!roles.length && profile.is_admin !== 1)) return null
+    (!roles.length && profile.is_admin !== 1)) {return null}
   return { id: profile.id, org_id: profile.org_id, auth_user_id: uid }
 }

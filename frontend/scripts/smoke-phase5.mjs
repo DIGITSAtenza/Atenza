@@ -14,9 +14,9 @@ const tee = createClient(url, anonKey);
 
 const { error: le } = await alice.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
 pass('admin login', !le, le?.message);
-if (le) process.exit(1);
+if (le) {process.exit(1);}
 
-const { data: userId } = await tee.rpc('current_profile_id');
+const { data: _userId } = await tee.rpc('current_profile_id');
 const bob = { email: 'student@digits.edu.ph', password: 'student123' };
 await tee.auth.signUp(bob).catch(() => {});
 // 1) can_post_announcements

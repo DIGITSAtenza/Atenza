@@ -40,8 +40,8 @@ export async function loadAnnouncementsData(client: SupabaseClient): Promise<Ann
         ? announcementErrorMessage(eventsRes.error.message, 'Could not load events for the composer.')
         : null,
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : ''
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
     const friendly = announcementErrorMessage(message, 'Could not load announcements. Please try again.')
     return {
       items: null,
@@ -70,8 +70,8 @@ export async function publishAnnouncement(
       }
     }
     return { ok: true, error: null }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : ''
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
     return {
       ok: false,
       error: announcementErrorMessage(message, 'Could not publish announcement. Please try again.'),

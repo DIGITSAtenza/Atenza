@@ -19,7 +19,7 @@ import '../index.css';
       applyTheme()
       systemTheme.addEventListener('change', applyTheme)
       window.addEventListener('storage', event => {
-        if (!event.key || event.key === 'atenza-theme') applyTheme()
+        if (!event.key || event.key === 'atenza-theme') {applyTheme()}
       })
     </script>
     <link rel="icon" href="/atenza.svg" />
@@ -27,8 +27,8 @@ import '../index.css';
     <script>
       if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         const register = () => navigator.serviceWorker.register('/sw.js').catch(() => undefined)
-        if (document.readyState === 'complete') void register()
-        else window.addEventListener('load', register, { once: true })
+        if (document.readyState === 'complete') {void register()}
+        else {window.addEventListener('load', register, { once: true })}
       }
     </script>
     <title>Atenza · DIGITS Attendance</title>
