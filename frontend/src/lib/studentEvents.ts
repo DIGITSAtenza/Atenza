@@ -2,9 +2,10 @@ import { supabase } from './supabase'
 import type { UserProfile } from './types'
 
 // Only display data. Scanner eligibility and management screens always query live.
-const columns = 'id,event_id,event_name,event_date,status,description,venue,has_am_session,has_pm_session,am_timein_start,am_timein_cutoff,pm_timein_start,pm_timein_cutoff'
+const columns = 'id,org_id,event_id,event_name,event_date,status,description,venue,has_am_session,has_pm_session,am_timein_start,am_timein_cutoff,pm_timein_start,pm_timein_cutoff'
 export interface StudentEvent {
   id: number
+  org_id?: number
   event_id: string
   event_name: string
   event_date: string
@@ -32,15 +33,15 @@ export function invalidateStudentEvents() {
   cache = new WeakMap()
 }
 
-export function studentEvents(profile: UserProfile) {
+export function studentEvents(profile: UserProfile, options?: { fresh?: boolean }) {
   const cached = cache.get(profile)
-  if (cached && cached.expires > Date.now()) return cached.request
+  if (!options?.fresh && cached && cached.expires > Date.now()) { return cached.request }
   const request = fetchEvents(profile)
   cache.set(profile, { expires: Date.now() + 60_000, request })
   const discard = () => {
-    if (cache.get(profile)?.request === request) cache.delete(profile)
+    if (cache.get(profile)?.request === request) { cache.delete(profile) }
   }
-  void request.then(result => { if (result.error) discard() }, discard)
+  void request.then(result => { if (result.error) { discard() } }, discard)
   return request
 }
 
