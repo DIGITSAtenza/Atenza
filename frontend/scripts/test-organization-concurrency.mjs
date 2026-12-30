@@ -65,6 +65,16 @@ try {
   assert.deepEqual(registrations.map(r=>r.stdout.trim()).sort(),['created','existing'])
   assert.equal(sql("select count(*) from public.memberships m join public.users u on u.id=m.user_id where u.student_id='0023456'").trim(),'1')
   console.log('Concurrent registration and retry passed.')
+  sql("insert into public.organizations(id,name,slug) values (2,'Club','club'); insert into public.memberships(user_id,org_id,is_admin) values (1,2,true)")
+  const switchOrg=id=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${actor}';
+    select public.switch_org(${id}) ->> 'org_id'; select pg_sleep(0.1); commit;`],options)
+  const switches=await Promise.all([switchOrg(2),switchOrg(1)])
+  assert.deepEqual(switches.map(r=>r.stdout.trim()),['2','1'])
+  await switchOrg(1)
+  sql("update public.organizations set is_active=false where id=2")
+  await assert.rejects(switchOrg(2),/Workspace unavailable/)
+  assert.equal(sql('select org_id from public.users where id=1').trim(),'1')
+  console.log('Concurrent switches and inactive workspace rejection passed.')
   const demote=id=>promisify(execFile)('psql',[...args,'-c',`begin; set role authenticated; set test.uid='${actor}';
     select public.organization_admin(1,'demote','{"user":${id},"expected":true,"reason":"Rotation"}');
     select pg_sleep(0.4); commit;`],options)
