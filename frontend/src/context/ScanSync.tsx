@@ -19,11 +19,15 @@ function useQueueSync() {
   const { enabled, paused, toggle } = useOfflineMode(uid, org, officer)
   const canSend = online && scanVerified && !loading && !recovery && !!uid
   const scope = `${uid}:${org}:${officer}`
+  const syncScope = `${scope}:${canSend ? '1' : '0'}`
   const active = useRef('')
   const onResult = useRef<((id: string, result: DeliveryResult) => void) | null>(null)
-  const [syncing, setSyncing] = useState(false)
+  const [syncUi, setSyncUi] = useState<{ key: string; syncing: boolean; message: string }>({
+    key: syncScope,
+    syncing: false,
+    message: '',
+  })
   const [revision, setRevision] = useState(0)
-  const [message, setMessage] = useState('')
   const queue = useMemo(() => createQueueStore(officer, org, uid), [officer, org, uid])
   const currentQueue = useRef(queue)
   useLayoutEffect(() => {
@@ -48,10 +52,11 @@ function useQueueSync() {
 
   useLayoutEffect(() => {
     active.current = canSend ? scope : ''
-    setSyncing(false)
-    setMessage('')
     return () => { active.current = '' }
   }, [scope, canSend])
+
+  const syncing = syncUi.key === syncScope ? syncUi.syncing : false
+  const message = syncUi.key === syncScope ? syncUi.message : ''
 
   // The camera callback outlives the render that registered it.
   const blocked = useCallback(() => active.current !== scope || !navigator.onLine, [scope])
@@ -83,21 +88,43 @@ function useQueueSync() {
       const summary = await queue.replay(manual, () => {
         started = true
         if (!blocked()) {
-          setSyncing(true)
+          setSyncUi((prev) => ({
+            key: syncScope,
+            syncing: true,
+            message: prev.key === syncScope ? prev.message : '',
+          }))
         }
       })
-      if (summary && !blocked() && (manual || Object.values(summary).some(Boolean))) setMessage(replaySummary(summary))
+      if (summary && !blocked() && (manual || Object.values(summary).some(Boolean))) {
+        const text = replaySummary(summary)
+        setSyncUi((prev) => ({
+          key: syncScope,
+          syncing: prev.key === syncScope ? prev.syncing : false,
+          message: text,
+        }))
+      }
     } catch (error) {
-      if (!blocked()) setMessage(`Sync interrupted. Retry in Review & sync. ${String(error)}`)
+      if (!blocked()) {
+        const text = `Sync interrupted. Retry in Review & sync. ${String(error)}`
+        setSyncUi((prev) => ({
+          key: syncScope,
+          syncing: prev.key === syncScope ? prev.syncing : false,
+          message: text,
+        }))
+      }
     } finally {
       if (started && active.current === scope) {
-        setSyncing(false)
+        setSyncUi((prev) => ({
+          key: syncScope,
+          syncing: false,
+          message: prev.key === syncScope ? prev.message : '',
+        }))
       }
     }
-  }, [scope, getQueue, blocked])
+  }, [scope, syncScope, getQueue, blocked])
 
   useEffect(() => {
-    if (!canSend || enabled) return
+    if (!canSend || enabled) { return }
     const resume = () => { void replay() }
     resume()
     window.addEventListener('focus', resume)
@@ -120,6 +147,6 @@ export function ScanSyncProvider({ children }: { children: ReactNode }) {
 
 export function useScanSync() {
   const sync = useContext(ScanSync)
-  if (!sync) throw Error('Missing ScanSyncProvider')
+  if (!sync) { throw Error('Missing ScanSyncProvider') }
   return sync
 }

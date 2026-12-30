@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -40,7 +40,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const unread = useUnreadCount()
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerKey, setDrawerKey] = useState<string | null>(null)
   const [rightRail, setRightRail] = useState<HTMLElement | null>(null)
   const [searching, setSearching] = useState(false)
   useEffect(() => {
@@ -56,15 +56,33 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [])
   const { replay, syncing, canSend, queueSnapshot, refreshQueue } = useScanSync()
   const [logoutCount, setLogoutCount] = useState<number | null>(null)
-  const [accountOpen, setAccountOpen] = useState(false)
-  const [qrChoiceOpen, setQrChoiceOpen] = useState(false)
+  const [accountKey, setAccountKey] = useState<string | null>(null)
+  const [qrChoiceKey, setQrChoiceKey] = useState<string | null>(null)
+  const drawerOpen = drawerKey === location.key
+  const accountOpen = accountKey === location.key
+  const qrChoiceOpen = qrChoiceKey === location.key
+  const setDrawerOpen = useCallback((open: boolean | ((value: boolean) => boolean)) => {
+    setDrawerKey((prev) => ((typeof open === 'function' ? open(prev === location.key) : open) ? location.key : null))
+  }, [location.key])
+  const setAccountOpen = useCallback((open: boolean | ((value: boolean) => boolean)) => {
+    setAccountKey((prev) => ((typeof open === 'function' ? open(prev === location.key) : open) ? location.key : null))
+  }, [location.key])
+  const setQrChoiceOpen = useCallback((open: boolean | ((value: boolean) => boolean)) => {
+    setQrChoiceKey((prev) => ((typeof open === 'function' ? open(prev === location.key) : open) ? location.key : null))
+  }, [location.key])
   const [muted, setMuted] = useState<boolean>(() => {
     if (typeof window === 'undefined') {return true}
     return window.localStorage.getItem(BGM_KEY) !== 'false'
   })
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
-  const [isIos, setIsIos] = useState(false)
-  const [offline, setOffline] = useState(false)
+  const [isIos] = useState<boolean>(() => {
+    if (typeof window === 'undefined') { return false }
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    return !standalone && /iphone|ipad|ipod/i.test(window.navigator.userAgent)
+  })
+  const [offline, setOffline] = useState(() => (typeof navigator === 'undefined' ? false : !navigator.onLine))
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const startedRef = useRef(false)
   const accountTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -84,12 +102,6 @@ export default function Layout({ children }: { children: ReactNode }) {
     document.body.classList.add('app-authenticated')
     return () => document.body.classList.remove('app-authenticated')
   }, [])
-
-  useEffect(() => {
-    setDrawerOpen(false)
-    setAccountOpen(false)
-    setQrChoiceOpen(false)
-  }, [location.key])
 
   useEffect(() => {
     if (!accountOpen) {return}
@@ -113,10 +125,11 @@ export default function Layout({ children }: { children: ReactNode }) {
       document.removeEventListener('pointerdown', dismissOutside)
       document.removeEventListener('focusin', dismissOutside)
     }
-  }, [accountOpen])
+  }, [accountOpen, setAccountOpen])
 
   // -- offline banner
   useEffect(() => {
+    document.documentElement.setAttribute('data-offline', offline ? '1' : '0')
     function update() {
       const isOffline = !navigator.onLine
       setOffline(isOffline)
@@ -124,37 +137,43 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
     window.addEventListener('online', update)
     window.addEventListener('offline', update)
-    update()
     return () => {
       window.removeEventListener('online', update)
       window.removeEventListener('offline', update)
     }
-  }, [])
+  }, [offline])
 
   // -- PWA install prompt (beforeinstallprompt + iOS fallback)
   useEffect(() => {
-    const ios = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true
     if (standalone) {return}
-    setIsIos(ios)
     function onPrompt(event: Event) {
       event.preventDefault()
       setInstallEvent(event as InstallPromptEvent)
     }
+    function onInstalled() {
+      setInstallEvent(null)
+    }
     window.addEventListener('beforeinstallprompt', onPrompt)
-    window.addEventListener('appinstalled', () => setInstallEvent(null))
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
   }, [])
 
   // -- background music: muted by default, opt-in from the menu
+  useEffect(() => {
+    if (audioRef.current) { audioRef.current.muted = muted }
+  }, [muted])
+
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) {return}
     audio.volume = 0.15
     audio.loop = true
-    audio.muted = muted
     function start() {
       const el = audioRef.current
       if (!el || startedRef.current) {return}
@@ -234,9 +253,11 @@ export default function Layout({ children }: { children: ReactNode }) {
       {profile?.photo ? <img src={profile.photo} alt="" loading="lazy" decoding="async" /> : initials}
     </span>
   )
-  const today = new Date().toLocaleDateString('en-PH', {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
-  })
+  const [today] = useState(() =>
+    new Date().toLocaleDateString('en-PH', {
+      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+    }),
+  )
 
   // One destination registry owns every signed-in route, so exactly one tab is active.
   const tabs: {

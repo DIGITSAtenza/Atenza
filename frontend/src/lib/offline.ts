@@ -46,8 +46,16 @@ export async function readLegacyScans(org: number): Promise<LegacyScan[]> {
         const transaction = db.transaction(STORE, 'readonly')
         const rows = transaction.objectStore(STORE).getAll()
         transaction.onabort = () => reject(transaction.error)
-        transaction.oncomplete = () => resolve(rows.result.filter(row =>
-          row.org_id === org && row.status !== 'synced' && row.status !== 'duplicate'))
+        transaction.oncomplete = () => {
+          const all: unknown[] = Array.isArray(rows.result) ? rows.result : []
+          resolve(
+            all.filter((item): item is LegacyScan => {
+              if (!item || typeof item !== 'object') { return false }
+              const status = 'status' in item ? item.status : undefined
+              return 'org_id' in item && item.org_id === org && status !== 'synced' && status !== 'duplicate'
+            }),
+          )
+        }
       } catch (error) {
         reject(error)
       } finally {
@@ -94,8 +102,13 @@ function openDb(): Promise<IDBDatabase> {
       cursor.onsuccess = () => {
         const row = cursor.result
         if (!row) {return}
-        const value = row.value
-        if (!value.auth_user_id || !value.scanned_by || !value.org_id) {
+        const value: unknown = row.value
+        if (
+          value && typeof value === 'object' &&
+          (!('auth_user_id' in value) || !value.auth_user_id ||
+            !('scanned_by' in value) || !value.scanned_by ||
+            !('org_id' in value) || !value.org_id)
+        ) {
           row.update({ ...value, status: 'needs_review', error_message: 'Original ownership unverified' })
         }
         row.continue()
@@ -126,9 +139,21 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   }
 }
 
+function isPendingScan(value: unknown): value is PendingScan {
+  return Boolean(
+    value && typeof value === 'object' &&
+    'id' in value && typeof value.id === 'string' &&
+    'org_id' in value && typeof value.org_id === 'number' &&
+    'scanned_by' in value && typeof value.scanned_by === 'number' &&
+    'auth_user_id' in value && typeof value.auth_user_id === 'string' &&
+    'attempts' in value && typeof value.attempts === 'number',
+  )
+}
+
 export async function listPendingScans(user: number | null, org: number | null, uid: string | null): Promise<PendingScan[]> {
   const key = owner(user, org, uid)
-  return tx('readonly', s => s.index('owner').getAll(key))
+  const rows: unknown = await tx('readonly', (s) => s.index('owner').getAll(key))
+  return Array.isArray(rows) ? rows.filter(isPendingScan) : []
 }
 
 function captureKey(scan: Capture) {
@@ -144,7 +169,9 @@ export async function recoverLegacyScan(client: SupabaseClient, row: LegacyScan,
   if (crossProject && !officerStudentId?.trim()) {throw Error('Verify the original officer’s student ID first.')}
   const query = client.from('users').select('id,auth_user_id').eq('org_id', org).eq('is_active', 1)
   const { data, error } = await (officerStudentId
-    ? query.eq('student_id', officerStudentId.trim()) : query.eq('id', row.scanned_by)).single()
+    ? query.eq('student_id', officerStudentId.trim())
+    : query.eq('id', row.scanned_by)
+  ).single<{ id: number; auth_user_id: string | null }>()
   if (error || !data?.auth_user_id) {throw Error('Cannot verify the original officer. Keep for manual review.')}
   const capture: PendingScan = {
     id: row.id, student_id: row.student_id, event_id: row.event_id, session_type: row.session_type,
@@ -176,26 +203,31 @@ export async function enqueueScan(scan: Capture) {
 }
 
 export async function removePendingScan(scan: PendingScan) {
-  await tx('readwrite', s => {
+  await tx('readwrite', (s) => {
     const req = s.get(scan.id)
     req.onsuccess = () => {
-      const row = req.result as PendingScan | undefined
-      if (!row || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) {return}
+      const row: unknown = req.result
+      if (!isPendingScan(row) || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) { return }
       s.delete(scan.id)
     }
     return req
   })
 }
 export async function retainPendingScan(scan: PendingScan, status: ScanStatus, message?: string) {
-  await tx('readwrite', s => {
+  await tx('readwrite', (s) => {
     const req = s.get(scan.id)
     req.onsuccess = () => {
-      const row = req.result as PendingScan | undefined
-      if (!row || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) {return}
+      const row: unknown = req.result
+      if (!isPendingScan(row) || row.org_id !== scan.org_id || row.scanned_by !== scan.scanned_by || row.auth_user_id !== scan.auth_user_id) { return }
       if (row.status !== 'rejected' || status === 'rejected') {
         // Keep rejected evidence, but allow a corrected capture with a new timestamp.
-        s.put({ ...row, ...(status === 'rejected' ? { scan_key: undefined } : null),
-          status, attempts: row.attempts + 1, error_message: message })
+        s.put({
+          ...row,
+          ...(status === 'rejected' ? { scan_key: undefined } : null),
+          status,
+          attempts: row.attempts + 1,
+          error_message: message,
+        })
       }
     }
     return req

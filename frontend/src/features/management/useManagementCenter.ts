@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { manilaDate } from '../../lib/attendanceDate'
 import { isUpcomingEvent } from '../events/lifecycle'
 import { recentReports } from '../reporting/history'
@@ -86,11 +86,15 @@ export function useManagementCenter(
   const loading = Boolean(scopeKey) && !isCurrent
 
   const extraMatches = extraReports.scopeKey === scopeKey && extraReports.attempt === attempt
-  const savedReports = snapshot
-    ? extraMatches
-      ? [...snapshot.savedReports, ...extraReports.rows]
-      : snapshot.savedReports
-    : []
+  const savedReports = useMemo(
+    () =>
+      snapshot
+        ? extraMatches
+          ? [...snapshot.savedReports, ...extraReports.rows]
+          : snapshot.savedReports
+        : [],
+    [snapshot, extraMatches, extraReports.rows],
+  )
   const moreHistory = snapshot
     ? extraMatches && extraReports.more !== null
       ? extraReports.more

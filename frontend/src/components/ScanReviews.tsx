@@ -19,22 +19,24 @@ interface Review {
 }
 
 export default function ScanReviews({ org, officer, revision }: { org: number; officer: number; revision: number }) {
-  const [rows, setRows] = useState<Review[]>([])
-  const [admin, setAdmin] = useState(false)
+  const [loaded, setLoaded] = useState<{
+    key: string
+    rows: Review[]
+    admin: boolean
+    count: number | null
+    error: string
+  } | null>(null)
   const [history, setHistory] = useState(false)
   const [page, setPage] = useState(0)
-  const [count, setCount] = useState<number | null>(null)
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const size = 20
+  const loadKey = `${org}:${officer}:${page}:${history ? '1' : '0'}:${revision}:${reload}`
 
   useEffect(() => {
     let active = true
-    setError('')
-    setCount(null)
-    setRows([])
     async function load() {
       const role = await supabase.rpc('current_is_admin')
       if (role.error) { throw role.error }
@@ -42,31 +44,57 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
         .select('client_scan_id,student_id,event_name,event_id,session_type,scanned_by,scan_time,created_at,status,message,review_note,reviewed_by,reviewed_at', { count: 'exact' })
         .eq('org_id', org).not('capture_uid', 'is', null)
       query = history ? query.neq('status', 'needs_review') : query.eq('status', 'needs_review')
-      const res = await query.order('attempt_id', { ascending: history === false }).range(page * size, (page + 1) * size - 1)
+      const res = await query
+        .order('attempt_id', { ascending: history === false })
+        .range(page * size, (page + 1) * size - 1)
+        .returns<Review[]>()
       if (res.error) { throw res.error }
       if (!active) { return }
       if (page && !res.data.length) { setPage(page - 1); return }
-      setAdmin(role.data === true)
-      setRows(res.data)
-      setCount(res.count ?? res.data.length)
+      setLoaded({
+        key: loadKey,
+        admin: role.data === true,
+        rows: res.data,
+        count: res.count ?? res.data.length,
+        error: '',
+      })
     }
-    void load().catch((e: unknown) => { if (active) { setError(`Review list unavailable: ${e instanceof Error ? e.message : String(e)}`) } })
+    void load().catch((error: unknown) => {
+      if (active) {
+        setLoaded({
+          key: loadKey,
+          admin: false,
+          rows: [],
+          count: null,
+          error: `Review list unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        })
+      }
+    })
     return () => { active = false }
-  }, [org, officer, page, history, revision, reload])
+  }, [org, officer, page, history, revision, reload, loadKey])
+
+  const isCurrent = loaded?.key === loadKey
+  const rows = isCurrent ? loaded.rows : []
+  const admin = isCurrent ? loaded.admin : false
+  const count = isCurrent ? loaded.count : null
+  const error = actionError || (isCurrent ? loaded.error : '')
 
   async function decide(row: Review, decision: 'approve' | 'dismiss', note: string) {
     setBusy(true)
     setNotice('')
-    setError('')
+    setActionError('')
     try {
-      const { data, error } = await supabase.rpc('record_scan', {
+      const { data, error: rpcError } = await supabase.rpc('record_scan', {
         p_student_id: row.student_id, p_event_id: row.event_id, p_session_type: row.session_type,
         p_client_scan_id: row.client_scan_id, p_org_id: org, p_decision: decision, p_note: note,
       })
-      if (error || data?.client_scan_id !== row.client_scan_id) { throw Error(error?.message ?? 'Refresh to check the decision.') }
-      setNotice(`${row.student_id} • ${row.session_type}: ${data.status}`)
-      setReload(v => v + 1)
-    } catch (e: unknown) { setError(String(e)) }
+      const result: unknown = data
+      const clientScanId = result && typeof result === 'object' && 'client_scan_id' in result ? result.client_scan_id : null
+      const status = result && typeof result === 'object' && 'status' in result && typeof result.status === 'string' ? result.status : ''
+      if (rpcError || clientScanId !== row.client_scan_id) { throw Error(rpcError?.message ?? 'Refresh to check the decision.') }
+      setNotice(`${row.student_id} • ${row.session_type}: ${status}`)
+      setReload((v) => v + 1)
+    } catch (error: unknown) { setActionError(String(error)) }
     finally { setBusy(false) }
   }
 
@@ -91,7 +119,7 @@ export default function ScanReviews({ org, officer, revision }: { org: number; o
       {admin && row.status === 'needs_review' && row.scanned_by !== officer && (
         <form onSubmit={e => {
           e.preventDefault()
-          const button = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+          const button = (e.nativeEvent).submitter as HTMLButtonElement | null
           if (button?.value !== 'approve' && button?.value !== 'dismiss') { return }
           void decide(row, button.value, String(new FormData(e.currentTarget).get('note')).trim())
         }}>

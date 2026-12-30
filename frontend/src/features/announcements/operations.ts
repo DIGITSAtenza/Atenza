@@ -14,18 +14,20 @@ export interface PublishAnnouncementResult {
   error: string | null
 }
 
-export async function loadAnnouncementsData(client: SupabaseClient): Promise<AnnouncementsLoadResult> {
+export async function loadAnnouncementsData(client: SupabaseClient, orgId: number): Promise<AnnouncementsLoadResult> {
   try {
     const [annRes, eventsRes] = await Promise.all([
       client
         .from('announcements')
         .select('*, events(event_name)')
+        .eq('org_id', orgId)
         .order('created_at', { ascending: false })
         .limit(50)
         .returns<AnnouncementRow[]>(),
       client
         .from('events')
         .select('event_id, event_name, event_date')
+        .eq('org_id', orgId)
         .order('event_date', { ascending: false })
         .returns<AnnouncementEventOption[]>(),
     ])
@@ -40,8 +42,8 @@ export async function loadAnnouncementsData(client: SupabaseClient): Promise<Ann
         ? announcementErrorMessage(eventsRes.error.message, 'Could not load events for the composer.')
         : null,
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : ''
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
     const friendly = announcementErrorMessage(message, 'Could not load announcements. Please try again.')
     return {
       items: null,
@@ -70,8 +72,8 @@ export async function publishAnnouncement(
       }
     }
     return { ok: true, error: null }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : ''
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
     return {
       ok: false,
       error: announcementErrorMessage(message, 'Could not publish announcement. Please try again.'),

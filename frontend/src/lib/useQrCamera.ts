@@ -17,7 +17,7 @@ export function useQrCamera(handlers: CameraHandlers) {
   const scannerRunning = phase !== 'idle'
 
   useEffect(() => {
-    if (!scannerRunning) return
+    if (!scannerRunning) {return}
     let active = true
     const camera = new Html5Qrcode('qr-scanner')
     const filter = createCameraFilter()
@@ -25,15 +25,15 @@ export function useQrCamera(handlers: CameraHandlers) {
       const size = Math.min(250, Math.floor(Math.min(width, height) * 0.85))
       return { width: size, height: size }
     } }, text => {
-      if (!active) return
+      if (!active) {return}
       const payload = filter(text, current.current.blocked())
-      if (payload !== undefined) current.current.onRead(payload)
+      if (payload !== undefined) {current.current.onRead(payload)}
     }, () => {}).then(() => {
       if (active) {
         setPhase('running')
       }
     }).catch(() => {
-      if (!active) return
+      if (!active) {return}
       current.current.onError()
       setPhase('idle')
     })

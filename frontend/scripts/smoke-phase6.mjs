@@ -35,7 +35,7 @@ pass('unauthenticated refused', !!notAuthErr, notAuthErr?.message);
 
 const { error: le } = await admin.auth.signInWithPassword({ email: ADMIN_EMAIL, password: 'admin123' });
 pass('admin login', !le, le?.message);
-if (le) process.exit(1);
+if (le) {process.exit(1);}
 
 // 2) create two throwaway identities via service role (email_confirm avoids
 //    any anon signup rate limits) and sign in as them
@@ -43,23 +43,23 @@ const { data: made, error: mErr } = await svc.auth.admin.createUser({
   email: MART_EMAIL, password: PWD, email_confirm: true,
 });
 pass('service-role createUser mart', !mErr && !!made?.user?.id, mErr?.message);
-if (mErr || !made?.user) process.exit(1);
+if (mErr || !made?.user) {process.exit(1);}
 const martUid = made.user.id;
 const mart = createClient(url, anonKey);
 const { error: ml } = await mart.auth.signInWithPassword({ email: MART_EMAIL, password: PWD });
 pass('mart login', !ml, ml?.message);
-if (ml) process.exit(1);
+if (ml) {process.exit(1);}
 
 const { data: madeMaya, error: yErr } = await svc.auth.admin.createUser({
   email: MAYA_EMAIL, password: PWD, email_confirm: true,
 });
 pass('service-role createUser maya', !yErr && !!madeMaya?.user?.id, yErr?.message);
-if (yErr || !madeMaya?.user) process.exit(1);
+if (yErr || !madeMaya?.user) {process.exit(1);}
 const mayaUid = madeMaya.user.id;
 const maya = createClient(url, anonKey);
 const { error: ya } = await maya.auth.signInWithPassword({ email: MAYA_EMAIL, password: PWD });
 pass('maya login', !ya, ya?.message);
-if (ya) process.exit(1);
+if (ya) {process.exit(1);}
 
 // 3) A client cannot provide an alternate identity email.
 const {error:mismatchErr}=await mart.rpc('student_onboarding',{p_student_id:SID_EXACT,p_email:'another@example.org'});

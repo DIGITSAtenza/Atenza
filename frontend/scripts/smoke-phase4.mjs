@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !anonKey || !svcKey) throw new Error('Missing env');
+if (!url || !anonKey || !svcKey) {throw new Error('Missing env');}
 
 const client = createClient(url, anonKey);
 const service = createClient(url, svcKey, { auth: { autoRefreshToken: false, persistSession: false } });
@@ -19,7 +19,7 @@ const pass = (label, ok, extra = '') => console.log(`${ok ? 'PASS' : 'FAIL'}: ${
 const failHard = (msg) => { console.log('ABORT:', msg); process.exit(1); };
 
 const { error: loginErr } = await client.auth.signInWithPassword({ email: 'admin@digits.edu.ph', password: 'admin123' });
-if (loginErr) failHard('admin login ' + loginErr.message);
+if (loginErr) {failHard('admin login ' + loginErr.message);}
 
 let uidA;
 let uidB;
@@ -67,7 +67,7 @@ let uidB;
 // 4) can_create_events includes Deputy PIO (role permission regression)
 {
   const { error: aErr } = await client.rpc('assign_officer', { p_student_id: SID_B, p_role: 'Deputy PIO' });
-  const { data: can } = await service.rpc('can_create_events'); // service role: no profile → false by design; check below instead
+  const { data: _can } = await service.rpc('can_create_events'); // service role: no profile → false by design; check below instead
   const { data: roles } = await client.from('officer_roles').select('role').eq('user_id', uidB).eq('is_active', 1);
   pass('Deputy PIO assignable', !aErr && (roles ?? []).some((r) => r.role === 'Deputy PIO'), 'awaiting permission check');
   await client.rpc('remove_officer', { p_user_id: uidB, p_role: 'Deputy PIO' });
@@ -103,6 +103,6 @@ let claimUid;
 // cleanup: delete local profiles + temp auth user
 await client.rpc('delete_user_local', { p_user_id: uidA });
 await client.rpc('delete_user_local', { p_user_id: uidB });
-if (claimUid) await service.auth.admin.deleteUser(claimUid);
+if (claimUid) {await service.auth.admin.deleteUser(claimUid);}
 console.log('Done. Cleaned up test rows + temp auth user', claimUid ?? '');
 process.exit(0);

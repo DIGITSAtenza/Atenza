@@ -60,7 +60,7 @@ export function createCameraFilter() {
       lastSeen = now
       return undefined
     }
-    if (busy) return undefined
+    if (busy) {return undefined}
     lastKey = key
     lastSeen = now
     return payload

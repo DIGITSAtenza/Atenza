@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { UserProfile } from '../../lib/types'
 import { EMPTY_DRAFT } from './model'
@@ -9,6 +9,7 @@ import type {
   BrowserNotificationState,
 } from './model'
 import { loadAnnouncementsData, publishAnnouncement } from './operations'
+import type { AnnouncementsLoadResult } from './operations'
 import { validateAnnouncementDraft } from './validation'
 
 export function readBrowserNotificationState(): BrowserNotificationState {
@@ -18,24 +19,42 @@ export function readBrowserNotificationState(): BrowserNotificationState {
   return 'default'
 }
 
+interface ScopedAnnouncements {
+  scopeKey: string
+  attempt: number
+  data: AnnouncementsLoadResult
+}
+
+interface ScopedComposer {
+  scopeKey: string
+  open: boolean
+  draft: AnnouncementDraft
+  error: string | null
+  saving: boolean
+  notice: string | null
+}
+
+function emptyComposer(scopeKey: string): ScopedComposer {
+  return {
+    scopeKey,
+    open: false,
+    draft: EMPTY_DRAFT,
+    error: null,
+    saving: false,
+    notice: null,
+  }
+}
+
 export function useAnnouncements(
   profile: Pick<UserProfile, 'id' | 'org_id'> | null,
   onPublished?: () => void,
   client = supabase,
 ) {
-  const scopeKey = profile ? `${profile.id}:${profile.org_id}` : ''
-  const [items, setItems] = useState<AnnouncementRow[] | null>(null)
-  const [itemsError, setItemsError] = useState<string | null>(null)
-  const [events, setEvents] = useState<AnnouncementEventOption[]>([])
-  const [eventsError, setEventsError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  const [showComposer, setShowComposer] = useState(false)
-  const [draft, setDraft] = useState<AnnouncementDraft>(EMPTY_DRAFT)
-  const [composerError, setComposerError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-
+  const orgId = profile?.org_id
+  const scopeKey = profile && orgId ? `${profile.id}:${orgId}` : ''
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState<ScopedAnnouncements | null>(null)
+  const [composerState, setComposerState] = useState<ScopedComposer>(() => emptyComposer(scopeKey))
   const [browserNotifications, setBrowserNotifications] = useState<BrowserNotificationState>(
     () => readBrowserNotificationState(),
   )
@@ -45,95 +64,117 @@ export function useAnnouncements(
   const activeScope = useRef(scopeKey)
   const submitting = useRef(false)
 
-  const load = useCallback(async () => {
-    const seq = ++requestSeq.current
-    const requestedScope = activeScope.current
-    setLoading(true)
-    setItemsError(null)
-    setEventsError(null)
-
-    const result = await loadAnnouncementsData(client)
-    if (requestSeq.current !== seq || activeScope.current !== requestedScope) {
-      return
-    }
-    setItems(result.items)
-    setItemsError(result.itemsError)
-    setEvents(result.events)
-    setEventsError(result.eventsError)
-    setLoading(false)
-  }, [client])
-
   useEffect(() => {
     activeScope.current = scopeKey
-    requestSeq.current += 1
     submitting.current = false
-    setItems(null)
-    setItemsError(null)
-    setEvents([])
-    setEventsError(null)
-    setShowComposer(false)
-    setDraft(EMPTY_DRAFT)
-    setComposerError(null)
-    setSaving(false)
-    setNotice(null)
+  }, [scopeKey])
 
-    if (!scopeKey) {
-      setLoading(false)
-      return
-    }
-    void load()
-  }, [scopeKey, load])
+  useEffect(() => {
+    if (!orgId) { return undefined }
+    const seq = ++requestSeq.current
+    const reqScope = scopeKey
+    const reqAttempt = attempt
+    let active = true
+
+    void loadAnnouncementsData(client, orgId).then((result) => {
+      if (!active || requestSeq.current !== seq || activeScope.current !== reqScope) {
+        return
+      }
+      setLoaded({ scopeKey: reqScope, attempt: reqAttempt, data: result })
+    })
+
+    return () => { active = false }
+  }, [scopeKey, orgId, attempt, client])
+
+  const isCurrent = loaded !== null && loaded.scopeKey === scopeKey && loaded.attempt === attempt
+  const loading = Boolean(scopeKey) && !isCurrent
+  const items: AnnouncementRow[] | null = isCurrent ? loaded.data.items : null
+  const itemsError: string | null = isCurrent ? loaded.data.itemsError : null
+  const events = useMemo<AnnouncementEventOption[]>(
+    () => (isCurrent ? loaded.data.events : []),
+    [isCurrent, loaded],
+  )
+  const eventsError: string | null = isCurrent ? loaded.data.eventsError : null
+
+  const composer = composerState.scopeKey === scopeKey ? composerState : emptyComposer(scopeKey)
+
+  const reload = useCallback(() => {
+    setAttempt((n) => n + 1)
+  }, [])
 
   const openComposer = useCallback(() => {
-    setComposerError(null)
-    setNotice(null)
-    setShowComposer(true)
-  }, [])
+    setComposerState((prev) => {
+      const base = prev.scopeKey === scopeKey ? prev : emptyComposer(scopeKey)
+      return { ...base, open: true, error: null, notice: null }
+    })
+  }, [scopeKey])
 
   const closeComposer = useCallback(() => {
     if (submitting.current) { return }
-    setShowComposer(false)
-    setComposerError(null)
-  }, [])
+    setComposerState((prev) => {
+      const base = prev.scopeKey === scopeKey ? prev : emptyComposer(scopeKey)
+      return { ...base, open: false, error: null }
+    })
+  }, [scopeKey])
 
   const updateDraft = useCallback((patch: Partial<AnnouncementDraft>) => {
-    setDraft((prev) => ({ ...prev, ...patch }))
-    setComposerError(null)
-  }, [])
+    setComposerState((prev) => {
+      const base = prev.scopeKey === scopeKey ? prev : emptyComposer(scopeKey)
+      return { ...base, draft: { ...base.draft, ...patch }, error: null }
+    })
+  }, [scopeKey])
 
   const submit = useCallback(async () => {
     if (submitting.current) { return false }
-    const validated = validateAnnouncementDraft(draft, events)
+    const validated = validateAnnouncementDraft(composer.draft, events)
     if (!validated.ok) {
-      setComposerError(validated.error)
+      setComposerState((prev) => {
+        const base = prev.scopeKey === scopeKey ? prev : emptyComposer(scopeKey)
+        return { ...base, error: validated.error }
+      })
       return false
     }
 
     const submitScope = activeScope.current
     submitting.current = true
-    setSaving(true)
-    setComposerError(null)
+    setComposerState((prev) => {
+      const base = prev.scopeKey === submitScope ? prev : emptyComposer(submitScope)
+      return { ...base, saving: true, error: null }
+    })
 
     try {
       const result = await publishAnnouncement(client, validated.value)
       if (activeScope.current !== submitScope) { return false }
       if (!result.ok) {
-        setComposerError(result.error ?? 'Could not publish announcement. Please try again.')
+        setComposerState((prev) => {
+          const base = prev.scopeKey === submitScope ? prev : emptyComposer(submitScope)
+          return {
+            ...base,
+            error: result.error ?? 'Could not publish announcement. Please try again.',
+          }
+        })
         return false
       }
-      setDraft(EMPTY_DRAFT)
-      setShowComposer(false)
-      setNotice('Announcement published and notifications sent.')
-      void load()
+      setComposerState({
+        scopeKey: submitScope,
+        open: false,
+        draft: EMPTY_DRAFT,
+        error: null,
+        saving: false,
+        notice: 'Announcement published and notifications sent.',
+      })
+      setAttempt((n) => n + 1)
       onPublished?.()
       return true
     } finally {
       submitting.current = false
       if (activeScope.current === submitScope) {
-        setSaving(false)
+        setComposerState((prev) =>
+          prev.scopeKey === submitScope ? { ...prev, saving: false } : prev,
+        )
       }
     }
-  }, [client, draft, events, load, onPublished])
+  }, [client, composer.draft, events, scopeKey, onPublished])
 
   const requestBrowserNotifications = useCallback(async () => {
     if (typeof Notification === 'undefined') {
@@ -164,14 +205,14 @@ export function useAnnouncements(
     events,
     eventsError,
     loading,
-    showComposer,
-    draft,
-    composerError,
-    saving,
-    notice,
+    showComposer: composer.open,
+    draft: composer.draft,
+    composerError: composer.error,
+    saving: composer.saving,
+    notice: composer.notice,
     browserNotifications,
     notificationFeedback,
-    reload: load,
+    reload,
     openComposer,
     closeComposer,
     updateDraft,

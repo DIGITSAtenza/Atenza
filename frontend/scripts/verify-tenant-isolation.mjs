@@ -14,9 +14,9 @@ import { createClient } from '@supabase/supabase-js';
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const svcKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !anonKey || !svcKey) throw new Error('Missing SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY');
+if (!url || !anonKey || !svcKey) {throw new Error('Missing SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY');}
 
-const anon = createClient(url, anonKey);
+const _anon = createClient(url, anonKey);
 const service = createClient(url, svcKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
 const tick = Date.now();
@@ -33,13 +33,13 @@ const EVT_B = `EVT-ISO-B-${tick}`;
 let failures = 0;
 const check = (label, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}: ${label}${detail ? ' — ' + detail : ''}`);
-  if (!ok) failures++;
+  if (!ok) {failures++;}
 };
 
 const state = { orgA: null, orgB: null, userA: null, userB: null, authA: null, authB: null };
 
 async function deleteUsersByIds(ids) {
-  if (!ids?.length) return;
+  if (!ids?.length) {return;}
   await service.from('attendance').delete().in('student_id', [SID_A, SID_B]);
   await service.from('attendance_summary').delete().in('student_id', [SID_A, SID_B]);
   await service.from('officer_roles').delete().in('user_id', ids);
@@ -51,7 +51,7 @@ async function deleteUsersByIds(ids) {
 }
 
 async function deleteOrgsByIds(ids) {
-  if (!ids?.length) return;
+  if (!ids?.length) {return;}
   await service.from('events').delete().in('org_id', ids);
   await service.from('attendance_summary').delete().in('org_id', ids);
   await service.from('attendance').delete().in('org_id', ids);
@@ -63,31 +63,31 @@ async function deleteOrgsByIds(ids) {
 // Sweep any leftover fixtures from a prior crashed run.
 async function sweep() {
   const { data: oldUsers } = await service.from('users').select('id').like('email', 'iso.%@example.com');
-  if (oldUsers?.length) await deleteUsersByIds(oldUsers.map((u) => u.id));
+  if (oldUsers?.length) {await deleteUsersByIds(oldUsers.map((u) => u.id));}
   const { data: oldOrgs } = await service.from('organizations').select('id').like('slug', 'test-iso-%');
-  if (oldOrgs?.length) await deleteOrgsByIds(oldOrgs.map((o) => o.id));
+  if (oldOrgs?.length) {await deleteOrgsByIds(oldOrgs.map((o) => o.id));}
   const { data: listed } = await service.auth.admin.listUsers({ page: 1, perPage: 200 });
   for (const u of listed?.users ?? []) {
-    if (u.email?.startsWith('iso.')) await service.auth.admin.deleteUser(u.id);
+    if (u.email?.startsWith('iso.')) {await service.auth.admin.deleteUser(u.id);}
   }
 }
 
 async function makeOrg(name, slug) {
   const { data, error } = await service.from('organizations').insert({ name, slug, is_active: true }).select('id').single();
-  if (error) throw new Error('org insert: ' + error.message);
+  if (error) {throw new Error('org insert: ' + error.message);}
   return data.id;
 }
 
 async function makeAdmin(email, studentId, orgId, nameTag) {
   const { data: created, error: cErr } = await service.auth.admin.createUser({ email, password: PASS, email_confirm: true });
-  if (cErr) throw new Error('createUser: ' + cErr.message);
+  if (cErr) {throw new Error('createUser: ' + cErr.message);}
   const authUserId = created.user.id;
   const { data: prof, error: pErr } = await service.from('users').insert({
     student_id: studentId, last_name: nameTag, first_name: 'Iso', section: 'TEST',
     year_level: 'N/A', gender: 'N/A', email, auth_user_id: authUserId,
     is_admin: 1, is_verified: 1, is_active: 1, org_id: orgId,
   }).select('id').single();
-  if (pErr) throw new Error('user insert: ' + pErr.message);
+  if (pErr) {throw new Error('user insert: ' + pErr.message);}
   return { authUserId, profileId: prof.id };
 }
 
@@ -96,13 +96,13 @@ async function makeEvent(eventId, name, orgId, createdBy) {
     event_id: eventId, event_name: name, event_date: '2026-01-01',
     created_by: createdBy, status: 'upcoming', org_id: orgId,
   });
-  if (error) throw new Error('event insert: ' + error.message);
+  if (error) {throw new Error('event insert: ' + error.message);}
 }
 
 async function signIn(email) {
   const c = createClient(url, anonKey);
   const { data, error } = await c.auth.signInWithPassword({ email, password: PASS });
-  if (error) throw new Error(`signIn ${email}: ${error.message}`);
+  if (error) {throw new Error(`signIn ${email}: ${error.message}`);}
   return createClient(url, anonKey, { global: { headers: { Authorization: `Bearer ${data.session.access_token}` } } });
 }
 
@@ -163,18 +163,18 @@ async function main() {
 
 try {
   await main();
-} catch (e) {
-  console.log('ABORT:', e.message);
+} catch (error) {
+  console.log('ABORT:', error.message);
   failures++;
 } finally {
   try {
     const userIds = [state.userA, state.userB].filter(Boolean);
     await deleteUsersByIds(userIds);
     await deleteOrgsByIds([state.orgA, state.orgB].filter(Boolean));
-    for (const id of [state.authA, state.authB].filter(Boolean)) await service.auth.admin.deleteUser(id);
+    for (const id of [state.authA, state.authB].filter(Boolean)) {await service.auth.admin.deleteUser(id);}
     console.log('cleanup done');
-  } catch (e) {
-    console.log('cleanup error:', e.message);
+  } catch (error) {
+    console.log('cleanup error:', error.message);
   }
 }
 

@@ -4,7 +4,7 @@
 
 | Layer | Technology | Notes |
 |---|---|---|
-| Frontend | Astro 5, React 19, TypeScript | React app mounted as client island (`client:only`). |
+| Frontend | Astro 7, React 19, TypeScript | React app mounted as client island (`client:only`). |
 | Styling | Tailwind CSS v4 (`@tailwindcss/vite`) | Preflight off; shared presets in `frontend/src/lib/ui.ts`. |
 | Routing | React Router 7 | SPA routes inside Astro page shell. |
 | Data/auth | Supabase JS v2, Supabase Auth, PostgREST, RPCs | Main reads/writes go directly from browser with RLS. |
@@ -13,6 +13,8 @@
 | Hosting | Cloudflare Pages (web), Cloudflare Workers (API) | Staging and production are separate environments. |
 | PWA | `vite-plugin-pwa` | Service worker generated at build; offline scan queue uses IndexedDB. |
 | Mobile wrapper | Android Trusted Web Activity (TWA) | Root Gradle project (`app/`), docs in `android/`. |
+
+The frontend pins patched selector packages for SVGO 4.1.0 and a patched glob package for Workbox Build 7.4.1 through npm overrides. When upgrading either parent, recheck `npm.cmd audit`, SVG optimization and the generated service worker's offline file list.
 
 ## Testing and quality
 

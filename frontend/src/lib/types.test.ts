@@ -9,9 +9,38 @@ import {
   canUseOfficerTools,
   managementRedirect,
 } from './types'
+import type { UserProfile } from './types'
 
-const adminProfile = { is_admin: 1 } as any
-const studentProfile = { is_admin: 0 } as any
+function makeProfile(is_admin: number): UserProfile {
+  return {
+    id: 1,
+    student_id: '2026001',
+    last_name: 'Test',
+    first_name: 'User',
+    middle_initial: null,
+    section: 'AI21',
+    year_level: '2nd Year',
+    gender: 'Prefer not to say',
+    date_of_birth: null,
+    email: 'user@digits.edu.ph',
+    contact: null,
+    photo: null,
+    password_hash: null,
+    is_verified: 1,
+    is_active: 1,
+    is_admin,
+    is_super_admin: false,
+    email_verification_token: null,
+    email_verified_at: null,
+    auth_user_id: 'uid-1',
+    org_id: 1,
+    created_at: null,
+    updated_at: null,
+  }
+}
+
+const adminProfile = makeProfile(1)
+const studentProfile = makeProfile(0)
 
 describe('role helpers', () => {
   it('isAdmin reflects is_admin flag', () => {

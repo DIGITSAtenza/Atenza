@@ -12,35 +12,47 @@ import type { SavedReport } from './history'
 
 type Job = Request | SavedReport
 
+interface ExportUiState {
+  scopeKey: string
+  progress: number | null
+  message: string
+  retry: Job | null
+  saving: boolean
+}
+
+function emptyUi(scopeKey: string): ExportUiState {
+  return { scopeKey, progress: null, message: '', retry: null, saving: false }
+}
+
 export function useReportExport(onSaved?: () => void) {
   const { profile, roles, user } = useAuth()
   const allowed = canUseOfficerTools(profile, roles)
   const actor = profile?.id
   const org = profile?.org_id
+  const scopeKey = `${actor ?? ''}:${org ?? ''}:${user?.id ?? ''}:${allowed ? '1' : '0'}`
   const current = useRef<AbortController | null>(null)
-  const [progress, setProgress] = useState<number | null>(null)
-  const [message, setMessage] = useState('')
-  const [retry, setRetry] = useState<Job | null>(null)
-  const [saving, setSaving] = useState(false)
-  useLayoutEffect(() => {
-    setMessage('')
-    setRetry(null)
-    setProgress(null)
-    setSaving(false)
-    return () => {
-      current.current?.abort()
-      current.current = null
-    }
-  }, [actor, org, user?.id, allowed])
+  const [uiState, setUiState] = useState<ExportUiState>(() => emptyUi(scopeKey))
+
+  useLayoutEffect(() => () => {
+    current.current?.abort()
+    current.current = null
+  }, [scopeKey])
+
+  const ui = uiState.scopeKey === scopeKey ? uiState : emptyUi(scopeKey)
+  const patchUi = (runScope: string, patch: Partial<Omit<ExportUiState, 'scopeKey'>>) => {
+    setUiState((prev) => {
+      const base = prev.scopeKey === runScope ? prev : emptyUi(runScope)
+      return { ...base, ...patch }
+    })
+  }
 
   async function run(job: Job) {
     if (!actor || !org || !allowed || current.current) { return }
+    const runScope = scopeKey
     const controller = new AbortController()
     current.current = controller
     const { signal } = controller
-    setProgress(0)
-    setRetry(null)
-    setMessage('')
+    patchUi(runScope, { progress: 0, retry: null, message: '' })
     let popup: Window | null = null
     const close = () => {
       popup?.close()
@@ -60,10 +72,10 @@ export function useReportExport(onSaved?: () => void) {
         popup.document.body.textContent = 'Preparing report…'
       }
       const scope = { actor, org }
-      const data = await queryReport(scope, job, signal, setProgress)
+      const data = await queryReport(scope, job, signal, (value) => patchUi(runScope, { progress: value }))
       signal.throwIfAborted()
       if (!data.rows.length) {
-        setMessage('No attendance records match this report.')
+        patchUi(runScope, { message: 'No attendance records match this report.' })
         return
       }
       const report = formatReport(job, data)
@@ -79,34 +91,43 @@ export function useReportExport(onSaved?: () => void) {
         bytes = file.size
         downloadBlob(file, report.filename)
       }
-      setSaving(true)
+      patchUi(runScope, { saving: true })
       try {
         await recordExport(scope, job, report, bytes, signal)
         if (!signal.aborted) { onSaved?.() }
       } catch {
-        if (!signal.aborted) { setMessage('Report delivered, but export history could not be saved.') }
+        if (!signal.aborted) { patchUi(runScope, { message: 'Report delivered, but export history could not be saved.' }) }
       }
     } catch (error) {
       if (!signal.aborted) {
-        setMessage(error instanceof Error ? error.message : 'Unable to prepare report.')
-        setRetry(job)
+        patchUi(runScope, {
+          message: error instanceof Error ? error.message : 'Unable to prepare report.',
+          retry: job,
+        })
       }
     } finally {
       close()
       if (current.current === controller) {
         current.current = null
-        setProgress(null)
-        setSaving(false)
+        patchUi(runScope, { progress: null, saving: false })
       }
     }
   }
 
   function cancel() {
-    if (saving) { return }
+    if (ui.saving) { return }
     current.current?.abort()
     current.current = null
-    setProgress(null)
-    setMessage('Export cancelled.')
+    patchUi(scopeKey, { progress: null, message: 'Export cancelled.' })
   }
-  return { run, progress, busy: progress !== null, saving, cancel, message, retry }
+
+  return {
+    run,
+    progress: ui.progress,
+    busy: ui.progress !== null,
+    saving: ui.saving,
+    cancel,
+    message: ui.message,
+    retry: ui.retry,
+  }
 }

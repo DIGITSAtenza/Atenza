@@ -5,7 +5,7 @@ This guide gets the web app running on a Windows machine. It uses safe defaults 
 ## What you need
 
 - Git
-- Node.js 22 (`node --version` should start with `v22`)
+- Node.js 22.23.4 or a newer Node.js 22 release. Check with `node --version`.
 - A code editor (VS Code works well)
 - The Supabase anon key for the environment you were given (never commit it)
 
