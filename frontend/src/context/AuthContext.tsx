@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase'
 import type { UserProfile } from '../lib/types'
 import type { ScannerIdentity } from '../lib/scannerIdentity'
 import { useIdentityHydration } from '../features/identity/useIdentityHydration'
+import { recoveryPhase, rememberRecovery } from '../features/identity/recovery'
 
 interface SignUpResult {
   error: string | null
@@ -51,7 +52,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // INITIAL_SESSION also fires for a restored session. Don't let protected
     // deep links redirect until that account's profile and roles are ready.
-    let account: string | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     const {
       data: { subscription },
@@ -59,15 +59,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = session?.user.id
       clearTimeout(timer)
       hydration.setAccount(id, event === 'SIGNED_OUT')
-      if (id !== account || !id) {
-        setRecovery(false)
-      }
-      account = id
+      const phase = recoveryPhase(session)
+      setRecovery(event === 'PASSWORD_RECOVERY' || phase === 'recovery')
+      if (phase === 'retry') {
+        setResetStatus(previous => previous === 'signing-out' ? previous : 'retry')
+      } else if (id || event === 'SIGNED_OUT') { setResetStatus('idle') }
       setSession(session)
       // Run Supabase calls outside the auth callback's session lock.
       if (id) { timer = setTimeout(() => { void hydration.load(id) }, 0) }
-      if (event === 'PASSWORD_RECOVERY') { setResetStatus('idle'); setRecovery(true) }
-      if (event === 'SIGNED_IN') { setResetStatus('idle') }
     })
 
     return () => {
@@ -109,10 +108,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const finishRecovery = useCallback(async () => {
+    rememberRecovery(session, true)
     setRecovery(false)
     setResetStatus('signing-out')
     setResetStatus(await signOut() ? 'retry' : 'done')
-  }, [signOut])
+  }, [session, signOut])
 
   const refreshProfile = useCallback(async (afterSave = false) => {
     if (user) { return hydration.load(user.id, afterSave) }
