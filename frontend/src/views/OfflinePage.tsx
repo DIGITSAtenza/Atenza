@@ -62,11 +62,18 @@ function Queue({ owner }: { owner: ScannerIdentity }) {
     })
   }, [currentOrgId, canSend, profile?.is_admin])
 
-  // The sidebar targets server reviews; the scanner's Review & Sync link
-  // opens the local queue instead. Re-selecting the active link works too.
+  // Scroll to an explicit section hash (#reviews or #queued-scans), leaving
+  // plain /offline navigation at the top heading and status summary.
   useEffect(() => {
-    const target = hash === '#reviews' && canSend ? 'reviews' : 'queued-scans'
-    document.getElementById(target)?.scrollIntoView({ block: 'start' })
+    const target =
+      hash === '#reviews' && canSend
+        ? 'reviews'
+        : hash === '#queued-scans'
+          ? 'queued-scans'
+          : null
+    if (target) {
+      document.getElementById(target)?.scrollIntoView({ block: 'start' })
+    }
   }, [hash, key, canSend])
 
   async function recover(row: LegacyScan) {

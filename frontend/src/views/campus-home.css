@@ -22,7 +22,11 @@
   cursor: pointer;
 }
 .home-filters button {
-  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 10px;
   font-size: .875rem;
   color: var(--campus-sub);
   border-bottom: 3px solid transparent;
@@ -56,5 +60,5 @@
 .campus-home summary svg { margin: 0 6px; color: var(--campus-accent); }
 @media (max-width: 360px) {
   .home-filters { gap: 4px; }
-  .home-filters button { padding-inline: 4px; }
+  .home-filters button { padding-inline: 6px; }
 }
