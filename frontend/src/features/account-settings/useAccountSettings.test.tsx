@@ -8,7 +8,7 @@ import ResetPasswordPage from '../../views/ResetPasswordPage'
 
 const mocks = vi.hoisted(() => ({
   id: 'a', recovery: false, finishRecovery: vi.fn(), refreshProfile: vi.fn(),
-  update: vi.fn(), change: vi.fn(),
+  update: vi.fn(), change: vi.fn(), signOut: vi.fn(),
 }))
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
@@ -70,6 +70,18 @@ it('distinguishes a confirmed save from a failed refresh', async () => {
   await act(async () => contact.form?.requestSubmit())
   expect(contact.value).toBe('09171234567')
   expect(node.textContent).toContain('Contact saved. Refresh')
+})
+it('lets a student cancel recovery and retry a failed sign-out without submitting a password', async () => {
+  mocks.recovery = true
+  mocks.signOut.mockResolvedValueOnce('Cannot sign out').mockResolvedValueOnce(null)
+  act(() => root.render(<MemoryRouter><ResetPasswordPage /></MemoryRouter>))
+  const cancel = node.querySelector<HTMLButtonElement>('button.btn-ghost')
+  expect(cancel?.textContent).toBe('Cancel and sign out')
+  await act(async () => cancel?.click())
+  expect(node.textContent).toContain('Cannot sign out')
+  await act(async () => cancel?.click())
+  expect(mocks.signOut).toHaveBeenCalledTimes(2)
+  expect(mocks.change).not.toHaveBeenCalled()
 })
 it('finishes recovery only after successful password change', async () => {
   mocks.recovery = true

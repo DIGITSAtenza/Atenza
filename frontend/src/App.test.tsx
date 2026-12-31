@@ -17,6 +17,8 @@ vi.mock('./components/RouteTitle', () => ({ default: () => null }))
 vi.mock('./views/LandingPage', () => ({ default: () => 'Welcome' }))
 vi.mock('./views/DashboardPage', () => ({ default: () => 'Dashboard' }))
 vi.mock('./views/LinkProfilePage', () => ({ default: () => 'Student profile' }))
+vi.mock('./views/ResetPasswordPage', () => ({ default: () => 'Reset password' }))
+vi.mock('./views/AdminPage', () => ({ default: () => 'Admin panel' }))
 
 let node: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -48,6 +50,18 @@ it('shows the landing page only to guests', async () => {
   auth.mockReturnValue({ session: null, user: null, profile: null })
   await act(async () => root.render(<App />))
   expect(node.textContent).toBe('Welcome')
+})
+
+it.each(['recovery', 'retry'])('keeps staff deep links in password reset during %s', async phase => {
+  history.replaceState(null, '', '/admin')
+  const user = { id: 'staff' }
+  auth.mockReturnValue({
+    session: { user }, user, profile: { id: 1, is_admin: 1 }, roles: [],
+    recovery: phase === 'recovery', resetStatus: phase === 'retry' ? 'retry' : 'idle',
+  })
+  await act(async () => root.render(<App />))
+  expect(location.pathname).toBe('/reset-password')
+  expect(node.textContent).toBe('Reset password')
 })
 
 it('keeps a linked Google user on the dashboard', async () => {

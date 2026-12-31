@@ -10,8 +10,9 @@ import { useOperation } from '../features/account-settings/useAccountSettings'
 export default function ResetPasswordPage() {
   const { recovery, user, resetStatus, finishRecovery } = useAuth()
   const [newRequest, setNewRequest] = useState(false)
+  const showAccountLinks = !recovery && (resetStatus === 'idle' || resetStatus === 'done')
   return (
-    <PublicLayout>
+    <PublicLayout showAccountLinks={showAccountLinks}>
       <div className="auth-container reset-page">
         <div className="auth-card" style={{ maxWidth: 520 }}>
           <h1>Reset password</h1>
@@ -26,10 +27,10 @@ export default function ResetPasswordPage() {
           {!newRequest && resetStatus === 'done' && (
             <button type="button" className="btn btn-ghost" onClick={() => setNewRequest(true)}>Request another reset link</button>
           )}
-          <div className="action-buttons">
+          {showAccountLinks && <div className="action-buttons">
             <Link to="/login" className="btn btn-ghost">Sign in</Link>
             <Link to="/register" className="btn btn-ghost">Create account</Link>
-          </div>
+          </div>}
         </div>
       </div>
     </PublicLayout>

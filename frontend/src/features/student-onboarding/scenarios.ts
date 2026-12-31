@@ -17,6 +17,7 @@ export async function verifyOnboarding(db: PGlite) {
       [uid, email, confirmed, JSON.stringify({ provider })],
     )
     await db.exec(`set role authenticated;set test.uid='${uid}'`)
+    return uid
   }
   const call = async (sid: string, fields: object | null = null) =>
     (
@@ -28,12 +29,20 @@ export async function verifyOnboarding(db: PGlite) {
   await login('unconfirmed@example.org', 'email', false)
   expect(await call('0001122', details)).toEqual({ status: 'verify' })
   await expect(db.query("select public.register_student('0001122','{}')")).rejects.toThrow()
-  await login('new@example.org')
+  const account = await login('new@example.org')
+  expect(await call('12x4567', details)).toEqual({ status: 'invalid' })
   expect(await call('0001122')).toEqual({ status: 'details' })
   expect(await call('0001122', {})).toEqual({ status: 'invalid' })
   const created = await call('0001122', details)
   expect(created).toMatchObject({ status: 'created', org_id: 1 })
   expect(await call('0001122', details)).toEqual({ ...created, status: 'existing' })
+  // Supabase can attach a second provider to the same Auth identity.
+  await db.exec('reset role')
+  await db.query('update auth.users set raw_app_meta_data=$1 where id=$2', [
+    JSON.stringify({ provider: 'google', providers: ['email', 'google'] }), account,
+  ])
+  await db.exec(`set role authenticated;set test.uid='${account}'`)
+  expect(await call('0001122')).toEqual({ ...created, status: 'existing' })
   expect(await call('0001123', details)).toEqual({ status: 'blocked' })
   await login('new-google@example.org', 'google')
   expect(await call('0001124')).toEqual({ status: 'details' })
@@ -52,6 +61,8 @@ export async function verifyOnboarding(db: PGlite) {
   expect(await call('0099001')).toEqual(await call('0088000'))
   expect(await call('0099001', details)).toEqual({ status: 'blocked' })
   await login('USER1@example.org', 'google')
+  expect(await call('0088000')).toEqual({ status: 'details' })
+  expect(await call('0088000', details)).toEqual({ status: 'blocked' })
   expect(await call('0099001')).toMatchObject({ status: 'linked', org_id: 2 })
   expect(await call('0099001')).toMatchObject({ status: 'existing', org_id: 2 })
   for (const i of [2, 3, 4, 5, 6]) {

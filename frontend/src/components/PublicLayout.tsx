@@ -2,7 +2,7 @@ import { Link, NavLink } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import ThemeToggle from './ThemeToggle'
 
-export default function PublicLayout({ children }: { children: ReactNode }) {
+export default function PublicLayout({ children, showAccountLinks = true }: { children: ReactNode; showAccountLinks?: boolean }) {
   return (
     <>
       <a className="skip-link" href="#main">Skip to main content</a>
@@ -11,8 +11,10 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           <GuestBrand />
           <div className="nav-guest-actions">
             <ThemeToggle />
-            <NavLink to="/login" className="nav-link">Sign in</NavLink>
-            <NavLink to="/register" className="btn btn-primary">Register</NavLink>
+            {showAccountLinks && <>
+              <NavLink to="/login" className="nav-link">Sign in</NavLink>
+              <NavLink to="/register" className="btn btn-primary">Register</NavLink>
+            </>}
           </div>
         </div>
       </nav>

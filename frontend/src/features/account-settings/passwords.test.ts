@@ -11,6 +11,12 @@ beforeEach(() => {
   auth.updateUser.mockResolvedValue({ error: null })
 })
 const credentials = { email: 'a@example.org', current: 'before' }
+it('stops password changes when the recovery session has expired', async () => {
+  auth.getSession.mockResolvedValueOnce({ data: { session: null } })
+  await expect(changePassword('a', 'after1', 'after1')).rejects.toThrow(/expired/)
+  expect(auth.updateUser).not.toHaveBeenCalled()
+  expect(authMessage({ status: 403, code: 'otp_expired' })).toContain('new reset link')
+})
 it('does not update after rejected credentials or network failure', async () => {
   auth.signInWithPassword.mockResolvedValue({ error: { status: 400, code: 'invalid_credentials' } })
   await expect(changePassword('a', 'after1', 'after1', credentials)).rejects.toThrow(/incorrect/)
