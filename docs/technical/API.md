@@ -43,7 +43,7 @@ Rules:
 - QR `studentId` must match expected format and QR event must match selected event.
 - Worker passes scan to `record_scan` RPC; it does not insert attendance directly.
 
-`POST /api/scan-qr/batch` accepts `{ "scans": [ ...same shape... ] }` and returns per-item results.
+`POST /api/scan-qr/batch` accepts `{ "scans": [ ...same shape... ] }` (up to 45 scans per request to stay safely within the Worker subrequest limit) and returns per-item results. Over-limit requests return HTTP `400` with `{ "error": "At most 45 scans per batch", "max_batch_size": 45 }`.
 
 ## Error behavior
 
