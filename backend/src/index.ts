@@ -32,7 +32,10 @@ import {
 
 export { OrgFeedFill } from './orgFeedFill'
 
-const MAX_BATCH_SIZE = 200
+const MAX_FINANCE_BATCH_SIZE = 200
+// Cloudflare Workers free tier enforces 50 subrequests per invocation;
+// requireUser uses 1 (/auth/v1/user), leaving safe headroom for 45 scan RPCs.
+export const MAX_SCAN_BATCH_SIZE = 45
 const MAX_BODY_BYTES = 256 * 1024
 const MAX_BATCH_ERRORS = 20
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -365,7 +368,7 @@ export function createApp() {
     }
     const { actor } = book
     if (!commands) { return c.json(project(book, actor)) }
-    if (!Array.isArray(commands) || !commands.length || commands.length > MAX_BATCH_SIZE || !request) {
+    if (!Array.isArray(commands) || !commands.length || commands.length > MAX_FINANCE_BATCH_SIZE || !request) {
       throw new HTTPException(400, { message: 'Invalid batch' })
     }
     if (book.log.some((e) => e.id === `${request}:1` && e.actor === actor)) {
@@ -440,8 +443,11 @@ export function createApp() {
     if (!Array.isArray(scans) || scans.length === 0) {
       return c.json({ error: 'scans[] required' }, 400)
     }
-    if (scans.length > MAX_BATCH_SIZE) {
-      return c.json({ error: `At most ${MAX_BATCH_SIZE} scans per batch` }, 400)
+    if (scans.length > MAX_SCAN_BATCH_SIZE) {
+      return c.json(
+        { error: `At most ${MAX_SCAN_BATCH_SIZE} scans per batch`, max_batch_size: MAX_SCAN_BATCH_SIZE },
+        400,
+      )
     }
 
     const syncedIndexes: number[] = []
