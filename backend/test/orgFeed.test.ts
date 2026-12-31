@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from '../src/index'
+import { createApp, OrgFeedFill } from '../src/index'
 import type { Env, OrgFeedKv } from '../src/env'
 import { resetJwksCacheForTests } from '../src/lib/jwks'
 import { getOrgFeed, invalidateOrgFeed, resetOrgFeedCachesForTests } from '../src/lib/orgFeedCache'
@@ -45,6 +45,20 @@ function createMemoryKv() {
     },
   }
   return { kv, store, puts }
+}
+
+function bindFills(env: Env) {
+  const objects = new Map<string, OrgFeedFill>()
+  const getByName = vi.fn((name: string) => {
+    let object = objects.get(name)
+    if (!object) {
+      object = new OrgFeedFill({ id: { name } }, env)
+      objects.set(name, object)
+    }
+    return object
+  })
+  env.ORG_FEED_FILLS = { getByName }
+  return getByName
 }
 
 function toBase64Url(input: ArrayBuffer | string): string {
@@ -157,6 +171,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -306,7 +321,7 @@ describe('GET /api/org-feed', () => {
     }
   })
 
-  it('forces one JWKS refresh when encountering an unknown kid', async () => {
+  it.each([false, true])('refreshes unknown signing keys with coordination=%s', async (coordinated) => {
     const oldKey = await generateEs256Key('kid-old')
     const newKey = await generateEs256Key('kid-new')
     const { kv } = createMemoryKv()
@@ -315,6 +330,9 @@ describe('GET /api/org-feed', () => {
       SUPABASE_ANON_KEY: 'anon',
       SUPABASE_SERVICE_ROLE_KEY: 'service',
       ORG_FEED_CACHE: kv,
+    }
+    if (coordinated) {
+      bindFills(env)
     }
     let jwksCalls = 0
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
@@ -532,11 +550,161 @@ describe('GET /api/org-feed', () => {
   })
 })
 
+function setupCoordinatedEnv() {
+  const { kv, store, puts } = createMemoryKv()
+  const env: Env = {
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY: 'anon',
+    SUPABASE_SERVICE_ROLE_KEY: 'service',
+    ORG_FEED_CACHE: kv,
+  }
+  return { env, store, puts, getByName: bindFills(env) }
+}
+
+describe('shared cold fills', () => {
+  it('shares a single fill across independent callers and late KV misses until the TTL', async () => {
+    vi.useFakeTimers()
+    const { env, store, puts, getByName } = setupCoordinatedEnv()
+    const origin = vi.fn(async (url: string) => (
+      url.includes('/events?')
+        ? jsonResponse([sampleEvent(1, 1)])
+        : jsonResponse([sampleAnnouncement(1)])
+    ))
+    vi.stubGlobal('fetch', origin)
+
+    // Call the object directly so the module-local in-flight map cannot mask duplicate work.
+    const key = 'org-feed:1:initial'
+    const fill = getByName(key)
+    const responses = await Promise.all(Array.from({ length: 500 }, async (_, i) => {
+      const response = await fill.fetch(new Request('https://fill.internal/', {
+        headers: { Authorization: `Bearer student-${i}` },
+      }))
+      return response.json<{ orgId: number }>()
+    }))
+    expect(responses.every((r) => r.orgId === 1)).toBe(true)
+    expect(origin).toHaveBeenCalledTimes(2)
+    expect(puts).toHaveLength(1)
+    expect(puts[0]?.value).not.toContain('student-')
+    expect((await getOrgFeed(env, 'student', 1)).cacheStatus).toBe('HIT')
+    expect(getByName).toHaveBeenCalledTimes(1)
+
+    // Simulate a late edge miss before KV propagation finishes.
+    store.delete(key)
+    const late = await getOrgFeed(env, 'student', 1)
+    expect(late.payload.orgId).toBe(1)
+    expect(origin).toHaveBeenCalledTimes(2)
+    expect(puts).toHaveLength(1)
+
+    // After the 60s TTL expires, the next miss repopulates fresh data once.
+    vi.advanceTimersByTime(60_000)
+    await getOrgFeed(env, 'student', 1)
+    expect(origin).toHaveBeenCalledTimes(4)
+    expect(puts).toHaveLength(2)
+  })
+
+  it('coalesces cold-start JWKS fills and throttles repeated forced refreshes across isolates', async () => {
+    vi.useFakeTimers()
+    const { puts, getByName } = setupCoordinatedEnv()
+    const key1 = await generateEs256Key('kid-1')
+    const key2 = await generateEs256Key('kid-2')
+    let jwksCalls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/auth/v1/.well-known/jwks.json')) {
+        jwksCalls += 1
+        return jsonResponse({ keys: jwksCalls === 1 ? [key1.publicJwk] : [key1.publicJwk, key2.publicJwk] })
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    }))
+
+    const fill = getByName('jwks:v1')
+    const coldResponses = await Promise.all(
+      Array.from({ length: 12 }, () => fill.fetch(new Request('https://fill.internal/'))),
+    )
+    expect(coldResponses.every((res) => res.ok)).toBe(true)
+    expect(jwksCalls).toBe(1)
+    expect(puts.filter((p) => p.key === 'jwks:v1')).toHaveLength(1)
+
+    // First forced refresh (unknown kid) fetches fresh keys once across concurrent isolates.
+    const forced = await Promise.all(
+      Array.from({ length: 6 }, () => fill.fetch(new Request('https://fill.internal/', {
+        headers: { 'Cache-Control': 'no-cache' },
+      }))),
+    )
+    expect(forced.every((res) => res.ok)).toBe(true)
+    expect(jwksCalls).toBe(2)
+
+    // Repeated forced refreshes within the 60s cooldown reuse the recent keys without hitting Supabase.
+    const throttled = await fill.fetch(new Request('https://fill.internal/', {
+      headers: { 'Cache-Control': 'no-cache' },
+    }))
+    expect(throttled.ok).toBe(true)
+    expect(jwksCalls).toBe(2)
+
+    // Once the cooldown elapses, another forced refresh is allowed.
+    vi.advanceTimersByTime(60_000)
+    const afterCooldown = await fill.fetch(new Request('https://fill.internal/', {
+      headers: { 'Cache-Control': 'no-cache' },
+    }))
+    expect(afterCooldown.ok).toBe(true)
+    expect(jwksCalls).toBe(3)
+  })
+
+  it('rejects unauthenticated or malformed feed fill requests even when recent data is warm', async () => {
+    const { getByName } = setupCoordinatedEnv()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+      url.includes('/events?')
+        ? jsonResponse([sampleEvent(1, 1)])
+        : jsonResponse([sampleAnnouncement(1)])
+    )))
+
+    const fill = getByName('org-feed:1:initial')
+    const warm = await fill.fetch(new Request('https://fill.internal/', {
+      headers: { Authorization: 'Bearer valid-student' },
+    }))
+    expect(warm.status).toBe(200)
+
+    const missingAuth = await fill.fetch(new Request('https://fill.internal/'))
+    expect(missingAuth.status).toBe(400)
+
+    const badKey = await getByName('org-feed:0:initial').fetch(new Request('https://fill.internal/', {
+      headers: { Authorization: 'Bearer valid-student' },
+    }))
+    expect(badKey.status).toBe(400)
+  })
+
+  it('does not retry an upstream denial or retain a failed fill', async () => {
+    const { env, puts } = setupCoordinatedEnv()
+    const origin = vi.fn(async () => jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ message: 'expired' }, 401))
+    vi.stubGlobal('fetch', origin)
+    await expect(getOrgFeed(env, 'expired', 1)).rejects.toMatchObject({ status: 401 })
+    expect(origin).toHaveBeenCalledTimes(2)
+    expect(puts).toHaveLength(0)
+    expect((await getOrgFeed(env, 'valid', 1)).payload.orgId).toBe(1)
+    expect(puts).toHaveLength(1)
+  })
+
+  it('keeps local coalescing available if the binding is unreachable', async () => {
+    const { env, getByName } = setupCoordinatedEnv()
+    getByName.mockImplementation(() => {
+      throw new Error('unreachable')
+    })
+    const origin = vi.fn(async () => jsonResponse([]))
+    vi.stubGlobal('fetch', origin)
+    await Promise.all([getOrgFeed(env, 'a', 1), getOrgFeed(env, 'b', 1)])
+    expect(origin).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('POST /api/org-feed/invalidate', () => {
-  it('keeps a slow previous fetch from replacing the new feed after invalidation', async () => {
+  it.each([false, true])('isolates pre-invalidation fills with coordination=%s', async (coordinated) => {
     const { kv } = createMemoryKv()
     const env: Env = {
       SUPABASE_URL, SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ORG_FEED_CACHE: kv,
+    }
+    if (coordinated) {
+      bindFills(env)
     }
     let release!: () => void
     let started!: () => void

@@ -9,11 +9,18 @@ SUPABASE_URL = "https://wtipcfahcisbbifqtowl.supabase.co"
 ALLOWED_ORIGINS = "https://digits-attendance.pages.dev"
 ANDROID_PACKAGE_NAME = "ph.edu.digits.attendance"
 
-# Optional KV edge cache for shared org display reads (events + announcements).
-# Create the namespace with `wrangler kv namespace create ORG_FEED_CACHE`, then uncomment:
-# [[kv_namespaces]]
-# binding = "ORG_FEED_CACHE"
-# id = "<production-kv-namespace-id>"
+# Production only. Feed keys and signing keys must never cross environments.
+[[kv_namespaces]]
+binding = "ORG_FEED_CACHE"
+id = "372f0ad6f7054549889898701376127c"
+
+[[durable_objects.bindings]]
+name = "ORG_FEED_FILLS"
+class_name = "OrgFeedFill"
+
+[[migrations]]
+tag = "v1-org-feed-fill"
+new_sqlite_classes = ["OrgFeedFill"]
 
 # Secrets (never commit values):
 #   wrangler secret put SUPABASE_ANON_KEY
@@ -38,3 +45,12 @@ FINANCE_ENABLED = "true"
 [[env.staging.kv_namespaces]]
 binding = "ORG_FEED_CACHE"
 id = "f8ba200c2e2f47e2b02ee5fdd68c8adb"
+
+# One coordinator per cache key. No application data is written to object storage.
+[[env.staging.durable_objects.bindings]]
+name = "ORG_FEED_FILLS"
+class_name = "OrgFeedFill"
+
+[[env.staging.migrations]]
+tag = "v1-org-feed-fill"
+new_sqlite_classes = ["OrgFeedFill"]

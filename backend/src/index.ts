@@ -30,6 +30,8 @@ import {
   resolveActiveOrg,
 } from './lib/orgFeedCache'
 
+export { OrgFeedFill } from './orgFeedFill'
+
 const MAX_BATCH_SIZE = 200
 const MAX_BODY_BYTES = 256 * 1024
 const MAX_BATCH_ERRORS = 20
