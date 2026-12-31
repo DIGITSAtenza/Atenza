@@ -58,15 +58,33 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <WorkspaceProvider>
-          <ScanSyncProvider>
-            <NotificationProvider>
-              <AppRouter />
-            </NotificationProvider>
-          </ScanSyncProvider>
-        </WorkspaceProvider>
+        <SessionRoutes />
       </BrowserRouter>
     </AuthProvider>
+  )
+}
+
+function SessionRoutes() {
+  const { recovery, resetStatus } = useAuth()
+  if (recovery || resetStatus === 'retry' || resetStatus === 'signing-out') {
+    return (
+      <Suspense fallback={<LoadingPage />}>
+        <RouteTitle />
+        <Routes>
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="*" element={<Navigate to="/reset-password" replace />} />
+        </Routes>
+      </Suspense>
+    )
+  }
+  return (
+    <WorkspaceProvider>
+      <ScanSyncProvider>
+        <NotificationProvider>
+          <AppRouter />
+        </NotificationProvider>
+      </ScanSyncProvider>
+    </WorkspaceProvider>
   )
 }
 

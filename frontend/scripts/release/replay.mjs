@@ -34,6 +34,7 @@ export function replay(sql, generate) {
     drop function public.student_onboarding(text,jsonb);
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
     ${migration('047_student_onboarding.sql')}
+    ${migration('053_onboarding_email_conflicts.sql')}
     select has_function_privilege('anon', 'public.student_onboarding(text,jsonb)', 'execute'),
            has_function_privilege('authenticated', 'public.student_onboarding(text,jsonb)', 'execute'),
            has_function_privilege('service_role', 'public.student_onboarding(text,jsonb)', 'execute');

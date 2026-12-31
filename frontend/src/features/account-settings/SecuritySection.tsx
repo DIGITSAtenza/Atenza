@@ -54,7 +54,7 @@ function PasswordInput({
 }
 
 export function SecuritySection() {
-  const { user, recovery, finishRecovery } = useAuth()
+  const { user, recovery, finishRecovery, signOut } = useAuth()
   const { run, busy: loading, error, notice } = useOperation()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -66,6 +66,12 @@ export function SecuritySection() {
 
   const providers = user?.identities?.map(identity => identity.provider) ?? []
   const googleOnly = providers.includes('google') && !providers.includes('email')
+
+  async function cancelRecovery() {
+    const error = await signOut()
+    if (error) { throw Error(error) }
+    return ''
+  }
 
   function submit() {
     if (!user?.email) { return }
@@ -139,6 +145,11 @@ export function SecuritySection() {
             <button type="submit" className="btn btn-primary" disabled={loading}>
               {loading ? 'Updating…' : recovery ? 'Set New Password' : 'Update Password'}
             </button>
+            {recovery && (
+              <button type="button" className="btn btn-ghost" onClick={() => void run(cancelRecovery)}>
+                Cancel and sign out
+              </button>
+            )}
         </fieldset>
       </form>
     </>
