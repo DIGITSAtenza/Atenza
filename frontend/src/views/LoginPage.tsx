@@ -1,4 +1,5 @@
 import { useConfirmation } from '../features/student-onboarding/useConfirmation'
+import { useGoogleSignIn } from '../features/identity/useGoogleSignIn'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/PublicLayout'
@@ -9,10 +10,11 @@ import { Check, Eye, EyeOff } from 'lucide-react'
 type Mode = 'signin' | 'forgot'
 
 export default function LoginPage() {
-  const { signIn, googleSignIn, recovery, session } = useAuth()
+  const { signIn, recovery, session } = useAuth()
   const {remaining,resend}=useConfirmation()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('signin')
+  const google = useGoogleSignIn(mode === 'signin' && !session && !recovery)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -82,10 +84,9 @@ export default function LoginPage() {
 
   async function continueWithGoogle() {
     setGoogleError(null)
-    const err = await googleSignIn()
-    if (err) {
-      setGoogleError(err)
-    }
+    setLoading(true)
+    setGoogleError(await google.signIn())
+    setLoading(false)
   }
 
   return (
@@ -191,14 +192,16 @@ export default function LoginPage() {
             <>
               <div className="auth-divider" aria-hidden="true" />
               <div className="auth-aux">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => { void continueWithGoogle() }}
-                  disabled={loading}
-                >
-                  Continue with Google
-                </button>
+                {google.enabled && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => { void continueWithGoogle() }}
+                    disabled={loading}
+                  >
+                    Continue with Google
+                  </button>
+                )}
                 <button type="button" className="auth-reset-link" onClick={() => setMode('forgot')}>
                   Forgot password?
                 </button>

@@ -31,7 +31,6 @@ interface AuthContextValue {
   recovery: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string, emailRedirectTo?: string) => Promise<SignUpResult>
-  googleSignIn: () => Promise<string | null>
   signOut: () => Promise<string | null>
   savedBeforeFailure?: boolean
   refreshProfile: (afterSave?: boolean) => Promise<UserProfile | void>
@@ -99,14 +98,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  const googleSignIn = useCallback(async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${window.location.origin}` },
-    })
-    return error?.message ?? null
-  }, [])
-
   const signOut = useCallback(async () => {
     const failure = 'Could not sign out. Check your connection and try again.'
     try {
@@ -129,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, user, profile, roles, scanner, savedBeforeFailure: identity.savedBeforeFailure, identityVerified: identity.status === 'verified', scanVerified, profileUnavailable, loading, recovery, signIn, signUp, googleSignIn, signOut, finishRecovery, resetStatus, refreshProfile }}
+      value={{ session, user, profile, roles, scanner, savedBeforeFailure: identity.savedBeforeFailure, identityVerified: identity.status === 'verified', scanVerified, profileUnavailable, loading, recovery, signIn, signUp, signOut, finishRecovery, resetStatus, refreshProfile }}
     >
       <ReviewProvider org={profile?.org_id ?? 0} actor={profile?.id ?? 0} identity={user?.id ?? ''}>
         {children}
