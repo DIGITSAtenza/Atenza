@@ -105,7 +105,9 @@
 .finance-report td { white-space:nowrap }
 .analytics-panel-grid > :last-child { grid-column:1/-1 }
 .daily-line output { color:var(--maroon); font-weight:700; font-size:13px }
-.line-plot { position:relative; height:148px; margin:20px 18px 38px 38px; color:var(--maroon) }
+.line-plot-scroll { overflow-x:auto; overflow-y:hidden; max-width:100%; overscroll-behavior-inline:contain }
+.line-plot { position:relative; height:148px; margin:20px 24px 38px 38px; color:var(--maroon) }
+@media (max-width: 768px) { .line-plot { min-width:580px } }
 .line-plot svg { position:absolute; width:100%; height:100%; overflow:visible }
 .line-rule { position:absolute; width:100%; border-top:1px dashed var(--border-2) }
 .line-plot span { position:absolute; font-size:10px; color:var(--muted) }
