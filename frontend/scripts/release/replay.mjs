@@ -35,11 +35,15 @@ export function replay(sql, generate) {
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
     ${migration('047_student_onboarding.sql')}
     ${migration('053_onboarding_email_conflicts.sql')}
+    ${migration('054_security_access_hardening.sql')}
     select has_function_privilege('anon', 'public.student_onboarding(text,jsonb)', 'execute'),
            has_function_privilege('authenticated', 'public.student_onboarding(text,jsonb)', 'execute'),
-           has_function_privilege('service_role', 'public.student_onboarding(text,jsonb)', 'execute');
+           has_function_privilege('service_role', 'public.student_onboarding(text,jsonb)', 'execute'),
+           has_function_privilege('anon', 'public.current_is_management_officer()', 'execute'),
+           has_function_privilege('authenticated', 'public.current_is_management_officer()', 'execute'),
+           has_function_privilege('service_role', 'public.current_is_management_officer()', 'execute');
     rollback;`)
-  assert.equal(onboardingAccess.trim(), 'f|t|f', 'Only authenticated clients should execute student_onboarding')
+  assert.equal(onboardingAccess.trim(), 'f|t|f|f|t|f', 'Only authenticated clients should execute student_onboarding and current_is_management_officer')
   /** @type {import('./report.mjs').Entry[]} */
   const entries = names.map((name, index) => ({
     migration: name,

@@ -11,7 +11,9 @@ export function escapeHtml(value: string): string {
 }
 
 export function csvCell(value: unknown): string {
-  return `"${String(value ?? '').replaceAll('"', '""')}"`
+  const raw = String(value ?? '')
+  const safe = /^(?:[\t\r\n]|[\s\uFEFF]*[=+@-])/.test(raw) ? `'${raw}` : raw
+  return `"${safe.replaceAll('"', '""')}"`
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {
