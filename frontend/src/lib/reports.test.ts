@@ -9,9 +9,14 @@ describe('report helpers', () => {
     expect(escapeHtml('')).toBe('')
   })
 
-  it('quotes CSV cells and escapes embedded double quotes', () => {
+  it('quotes CSV cells, escapes double quotes, and neutralizes spreadsheet formulas', () => {
     expect(csvCell(' Santos, "Ana" ')).toBe('" Santos, ""Ana"" "')
     expect(csvCell(null)).toBe('""')
+    expect(csvCell('=HYPERLINK("https://evil.example")')).toBe('"\'=HYPERLINK(""https://evil.example"")"')
+    expect(csvCell(' +SUM(A1:A2)')).toBe('"\' +SUM(A1:A2)"')
+    expect(csvCell('-1+1')).toBe('"\'-1+1"')
+    expect(csvCell('@cmd')).toBe('"\'@cmd"')
+    expect(csvCell('\t=1')).toBe('"\'\t=1"')
   })
 
   it('revokes object URL even if anchor click throws', () => {

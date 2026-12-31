@@ -173,9 +173,9 @@
       "execute:public.claim_profile(text, text)": "4593417e0d21427e5f04a06f4918d9183b0857b1e7b98ee74eef58b84205c812",
       "execute:public.set_user_active(integer, boolean)": "e22f219dfce1d5c1008841b7bae7dbdb7ee6ebc72b3b7aa9df03219a5e847f37",
       "function:public.bulk_import_profiles(jsonb)": "a17cde4b8b7d76fd6917dc64f3a9631c96ca5c6723a4ceb86666f3c06d372d6b",
-      "function:public.can_create_events()": "af20b85a81e4b1ff757775292e46d0387e9a1296b0877074ad8b10a0ebf2707a",
+      "function:public.can_create_events()": "ea23c2a50698adcdc8acd4b42d95fbbc92ddc44d1c85837ccbf1b81b38507162",
       "function:public.claim_profile(text, text)": "7ca801aaf31375f7a9592535897153265ebd200ed4423bcce3fa9836f0f7587f",
-      "function:public.set_user_active(integer, boolean)": "64afd1894fa183324d795f5b8d8b390fa9bcba86ad5852de4b9a64ec423e6088"
+      "function:public.set_user_active(integer, boolean)": "b4e3503298ecb068c940a3d0d8354e14e6e1832c3ef990fb318d72e9cc6ffa53"
     }
   },
   {
@@ -227,7 +227,7 @@
     "prerequisite": "006_google_link.sql",
     "checksum": "6b92f5d2a7c06a288963dd69c6c6ecc79e42fbc81efaa44ac6ad2705b1b05190",
     "checks": {
-      "function:public.current_is_admin()": "3d335da50e94e4b90c7428bfbd1ca2288160ca3951ec8c3930291eac0047cd4a"
+      "function:public.current_is_admin()": "243e1e925b6226958381b1cf1860beb17508356a3e3b81f49bf2dd8006bc20b6"
     }
   },
   {
@@ -236,8 +236,8 @@
     "prerequisite": "007_role_access.sql",
     "checksum": "74f4b4c0ee00f584e56b4291e8ac14e6abb09a41c9935d2dc0158a0ef2b2a558",
     "checks": {
-      "function:public.assign_officer(text, text)": "64dfad464231bc46e0c427ca8fdf9ba13f75df538a06d2c3f5b26c6b632b08c0",
-      "function:public.remove_officer(integer, text)": "24d7b5a38ac93eabe89e48f9520421fc69666aa0b33ad7c0867d0383821ab477"
+      "function:public.assign_officer(text, text)": "ddbbda982d2378043331777c3c9d1c172de1398b3c4d1bc4cb0021e77086a170",
+      "function:public.remove_officer(integer, text)": "1e4a576db5324bf3b51c4346739b3fef46c1ebe32fd1eb31e427e440bcd432ab"
     }
   },
   {
@@ -369,7 +369,6 @@
       "constraint:public.organizations.organizations_slug_key": "fc24c74b93c485a2e76d0219ecd2cd5628c9b62c0a7dabef88cb8452c9f0db39",
       "constraint:public.report_exports.report_exports_org_id_fkey": "0bb15adeb921adae5735a7c9ac7251c13c0c4169df9f488230d98e212d402cec",
       "constraint:public.users.users_org_id_fkey": "0bb15adeb921adae5735a7c9ac7251c13c0c4169df9f488230d98e212d402cec",
-      "function:public.current_org_id()": "3585ddf9005c1d6d7a98791bab1c014f7ced1c74f360988887b7d87e301ea4de",
       "function:public.default_org_id()": "930642d72d3a32f9c592204729b66c55a5c907dc84c7ebd2220ad9ee72a2f8a0",
       "index:public.announcements.idx_announcements_org": "648aa4e0914d9aee259bc1a127d6c8ab1d68a4471ae7939e90a7d4ba9b9d9124",
       "index:public.attendance.idx_attendance_org": "1891edad84b5de65559ad10e09d364da273fc699f904a5afdb30b4f1554167b6",
@@ -414,7 +413,6 @@
       "constraint:public.memberships.memberships_user_id_fkey": "8348897a88fac72e37cb760913d3101b9d138117badf1c06418c19d04181935e",
       "constraint:public.memberships.memberships_user_id_org_id_key": "2feec99cc4c1f9905fd7b807cbcfcb3c0358929c0db5f047904c95fa5da9ae44",
       "function:public.ensure_user_membership()": "2e60186c9edb3ef6823f07ad9b5da56917beb7af6ae86b0d955fe57254fb592c",
-      "function:public.is_member_of(integer)": "b965b6b1e4acaf255cd8a6a605a6e7df6b865c97d23c195885887a4494467ef9",
       "index:public.memberships.idx_memberships_org": "416cdd3cbf49db2b3c48a326a7c871c77c1d0c75ac9c4f5294317d5e05b249d8",
       "index:public.memberships.idx_memberships_user": "b904811d665e9a92d64b18fe9696d27bfe96e844551db537118de621f9b555c2",
       "index:public.memberships.memberships_pkey": "d966bc49db44a31af79afd1b8ae3b1da111cb8767da675a5af7e841abc0d9eef",
@@ -429,16 +427,9 @@
     "prerequisite": "015_memberships.sql",
     "checksum": "fda73e91b261a1b1e7a242965a0f75a0d6b9844811296dad868370e36957cd3c",
     "checks": {
-      "function:public.current_is_admin()": "3d335da50e94e4b90c7428bfbd1ca2288160ca3951ec8c3930291eac0047cd4a",
-      "function:public.current_is_officer()": "e56e054d2820a25c508506951d6e6a49a0f0ca8df5b2867bcbe52b41e9d6bc22",
       "function:public.is_member_of_org(integer, integer)": "ff3c20138f7096649d68b6d7e9e2b485b76a58ff5c0ec74d998cf9fb677a95ec",
       "policy:public.announcements.announcements_officer": "fb39e524db00361b23f5722f54b9073fd1d0f9584c2bd1a482aeea646e305aed",
       "policy:public.announcements.announcements_select": "27a7934a219163b05d82d11e52241cb2b33bb6b226c5b1c77d784d2d3d71926e",
-      "policy:public.attendance.attendance_select": "d7078eaa97122ace24a1dc5b8e3093135e4dff45951f2457b1619d8a4b1b8450",
-      "policy:public.attendance_summary.summary_select": "d7078eaa97122ace24a1dc5b8e3093135e4dff45951f2457b1619d8a4b1b8450",
-      "policy:public.audit_logs.audit_logs_select": "cca98665117f11f647241de1ae016ce0105ea0680beffea6f226327d55dba0b3",
-      "policy:public.duplicate_scan_reviews.reviews_resolve_officer": "f84bf3698687e16f9ac6f3f018514d56044ce7aa5d97bf6d26614f5f36d3f6b8",
-      "policy:public.duplicate_scan_reviews.reviews_select_officer": "d1b3415ce06df19fa487bf0db4799265850659ab335c17245d3dc6fc6943d3a1",
       "policy:public.events.events_delete": "46d41b05c193779f7f8fccec1c898eb15c1029a23d592cba2ec79ae8102d3bfc",
       "policy:public.events.events_select": "27a7934a219163b05d82d11e52241cb2b33bb6b226c5b1c77d784d2d3d71926e",
       "policy:public.memberships.memberships_select": "9d26bffbcf661cb39ffa9aeb74e220469d60b918dcbdf06a4ac3af947bc2b807",
@@ -455,13 +446,7 @@
     "checksum": "de23efd1f921da92ecfcc571254e7c9101028b56e06554f2266d3981ba779834",
     "checks": {
       "function:public.bulk_import_profiles(jsonb)": "a17cde4b8b7d76fd6917dc64f3a9631c96ca5c6723a4ceb86666f3c06d372d6b",
-      "function:public.delete_all_roles()": "e6de14024adcace75ed9080395e78dcf1e7ac1f1828790a161dce4172c14246a",
-      "function:public.is_class_rep_only()": "cb32e27332e55648f04607553798799aed686b21119878a13e15c23385469043",
-      "function:public.list_duplicate_reviews(integer)": "78c86b05d4700787b2950b90a951780d8c388ee6cdafec29d10440cd9d1a67e9",
-      "function:public.remove_officer(integer, text)": "24d7b5a38ac93eabe89e48f9520421fc69666aa0b33ad7c0867d0383821ab477",
-      "function:public.resolve_duplicate_reviews(bigint[], text)": "fa6de09edbcf70759250d223b997bb04399a0c88f72dfd4b000e3677740f1525",
-      "function:public.set_user_active(integer, boolean)": "64afd1894fa183324d795f5b8d8b390fa9bcba86ad5852de4b9a64ec423e6088",
-      "function:public.verify_user(integer)": "55e47b8ded6d4b0b65daecf1d8496f4adf4053f7970e5f855eba7bebed9df624"
+      "function:public.is_class_rep_only()": "cb32e27332e55648f04607553798799aed686b21119878a13e15c23385469043"
     }
   },
   {
@@ -472,7 +457,6 @@
     "checks": {
       "function:public.add_org_member(integer, text, boolean)": "81b291332c33237bb40af71267c8c1f418426acccee3bad6c7af380f24d0a3f5",
       "function:public.create_organization(text, text)": "a7079ba58dc16e6d784674d267bd6162d37b128f19dd631cb5bb8ddf54af2218",
-      "function:public.list_organizations()": "1ffb51ba647bec77c734387f562fe5b117001a878c6fb84e3475c4042e8407b3",
       "function:public.remove_org_member(integer, integer)": "34444e2964b83c2422276f6598f888bd745797bb894eff89e68803fd9d5f11cc",
       "function:public.set_membership_admin(integer, integer, boolean)": "07199f522e750e7bee9b69b7162af8d026dbd2015d403e4d32dd348419831b28",
       "function:public.set_organization_active(integer, boolean)": "fd3c424dc0c04f9b30e40d98137ecf3e610710bf3d4744e9e28ef5b95a274156"
@@ -484,7 +468,7 @@
     "prerequisite": "017_provisioning.sql",
     "checksum": "38317bb88e8e833fad97eec44588d80867f352dacaf1a5f86fe42f4370d9c564",
     "checks": {
-      "function:public.can_create_events()": "af20b85a81e4b1ff757775292e46d0387e9a1296b0877074ad8b10a0ebf2707a"
+      "function:public.can_create_events()": "ea23c2a50698adcdc8acd4b42d95fbbc92ddc44d1c85837ccbf1b81b38507162"
     }
   },
   {
@@ -511,7 +495,6 @@
       "constraint:public.sanctions.sanctions_sanction_id_key": "bb892e32ad4efcde262f6e414d5cbc6e1a0398d5897769574c68327500054c97",
       "constraint:public.sanctions.sanctions_user_id_event_id_key": "5ee4f3fb7ed79e743329242e86e1fbef72d68ebd313de4c22460f55cad777cfb",
       "constraint:public.sanctions.sanctions_user_id_fkey": "8348897a88fac72e37cb760913d3101b9d138117badf1c06418c19d04181935e",
-      "function:public.can_manage_sanctions()": "b0e5b1f717026cd9ad6d91ab7a8b4b55200ca540108e4fc7c6cbecf3380bfdd1",
       "index:public.sanctions.sanctions_pkey": "2673531f665e2e3f877022149a5f5453c56d039f00aeb9f480b2552b0ea0c999",
       "index:public.sanctions.sanctions_sanction_id_key": "26908c800dde71a4ffb1e962bef431251f7f3fc787e6e44a8483c657672108db",
       "index:public.sanctions.sanctions_user_id_event_id_key": "0cc6b2b03e967d064182dc5a1a5257374f026e5a5187d1fe08b067869dc2f778",
@@ -942,8 +925,7 @@
     "checks": {
       "function:atenza_finance.can_confirm(integer, integer)": "4119119e82fd05962ec538e1b69a30834a035b51dd680ab41e94205748e2965b",
       "function:atenza_finance.manage(integer, text, jsonb)": "fe16b89dd1c9c8f5f20722242604258c33e925a8695f5d80ed70b6a185ff0dbf",
-      "function:public.current_is_super_admin()": "a79b586410150f7bb805101c7ab05583ff55fac89d8fdb1696eef4288ae06476",
-      "policy:public.users.users_update": "9e40e887ed1be4afdfa6ebf5def52bcef3eb64bc5ebf59ac43b689cf55a9264b"
+      "function:public.current_is_super_admin()": "a79b586410150f7bb805101c7ab05583ff55fac89d8fdb1696eef4288ae06476"
     }
   },
   {
@@ -953,10 +935,7 @@
     "checksum": "06bb02e0c4f91a232e792d3270026615f5214286f26917948c86765cd638ecfc",
     "checks": {
       "constraint:public.officer_roles.officer_roles_user_id_org_id_role_key": "b6e6c01aae68cfd5506da10e6f9684fc53313df9cd9e5564ae9ed541c6937816",
-      "function:public.assign_officer(text, text)": "64dfad464231bc46e0c427ca8fdf9ba13f75df538a06d2c3f5b26c6b632b08c0",
-      "function:public.delete_all_members()": "822267b662802a053a8211c1532791b7ba45f97f5c2e61cc488a8169339d0099",
       "function:public.delete_event(text)": "4fabe6e82d41f52674952a59efb81ebb731560f6cdaf05d2ad08b4648ec58975",
-      "function:public.delete_user_local(integer)": "7f05cbf11203868ebcc7e03836db7bb53fc986a294e78fd411c8e412a2f85bad",
       "function:public.generate_sanctions(text)": "5f9c5389b67cb1e33d7deb9ae83e5389c14307c341610183983e0b3dae62cfe6",
       "function:public.update_attendance_summary(text, text)": "7498ba1f084e3b87b640c7217ce638c51a905c78e8a9e92442d54d5f50332714",
       "index:public.officer_roles.idx_officer_roles_one_active_user_org": "713abefd40793eb23a0f0bbd525705f3086e32e543eedaf3899ff3cada30d440",
@@ -1203,7 +1182,6 @@
     "prerequisite": "047_student_onboarding.sql",
     "checksum": "da4344081eafc854ac2e7b80f873cb45e71283d777fa23a5a6f772f0443c10a9",
     "checks": {
-      "function:public.organization_admin(integer, text, jsonb)": "1054a3a6db3196c5d72df9bc06a3f23d231962db9047a722b261824410ae7586",
       "function:public.student_import(integer, integer, text, jsonb, text, uuid)": "2373e50e4e17086800e8cb4ad1d353377e2e47f6c8fd726e66aa151e00be39e2"
     }
   },
@@ -1252,6 +1230,39 @@
     "checksum": "42cc73ebcf3a487fec1df845511e2dd733aace38e3d1d3c75c540230819355a6",
     "checks": {
       "function:public.student_onboarding(text, jsonb)": "a13ac48684895cb533307cd087357d62b10116bd82286e57248d84df8231b9c6"
+    }
+  },
+  {
+    "migration": "054_security_access_hardening.sql",
+    "ordinal": 57,
+    "prerequisite": "053_onboarding_email_conflicts.sql",
+    "checksum": "bf998aa87016b673b75aa8b2cf6ba090960fec4ca1e45789b86831345defb310",
+    "checks": {
+      "execute:public.current_is_management_officer()": "e22f219dfce1d5c1008841b7bae7dbdb7ee6ebc72b3b7aa9df03219a5e847f37",
+      "function:public.assign_officer(text, text)": "ddbbda982d2378043331777c3c9d1c172de1398b3c4d1bc4cb0021e77086a170",
+      "function:public.can_create_events()": "ea23c2a50698adcdc8acd4b42d95fbbc92ddc44d1c85837ccbf1b81b38507162",
+      "function:public.can_manage_sanctions()": "b8abf38fd25d737ad581f87e791a0c4a057cd1ef2994b96d172599c3d0e9cd75",
+      "function:public.current_is_admin()": "243e1e925b6226958381b1cf1860beb17508356a3e3b81f49bf2dd8006bc20b6",
+      "function:public.current_is_management_officer()": "fc110fc1f925f24185dae85fd6dc5468e1af9d987ded0eacf4d47e4f9c7f34c4",
+      "function:public.current_is_officer()": "d037341cdea8a01e9f7b4c1b732730e5bf318c8d8b57454af26040748df2209b",
+      "function:public.current_org_id()": "dbecc633f0a3b5f289124427ec66421e13a16dc60792bc7cb7ae9102dc9e9c19",
+      "function:public.delete_all_members()": "a4ca2c1399828ab76789dd535335985b5a7e172996a95d08389ec659aeb9f1f3",
+      "function:public.delete_all_roles()": "3f9662d3ba5f9836c4ba93a50752d16366d0d59cbbfc35976bdfa6004666b265",
+      "function:public.delete_user_local(integer)": "d44f7ac02c0e80c707186a0f2cf00d0e29d943042007135294159d89794b53c7",
+      "function:public.is_member_of(integer)": "c4e14dd7fd6085a72dce826a6261b45f1298e29db7c5d5918295d1c1f53ddea8",
+      "function:public.list_duplicate_reviews(integer)": "5486d05620362fd30634f35d2afa322b165476c5d5dd7efe8fad47219f3013e1",
+      "function:public.list_organizations()": "8046bd12e7010d6abfcdec683f0dea1448fe78213c1e166abad3a24ad06e37af",
+      "function:public.organization_admin(integer, text, jsonb)": "e1e9c1e41380e0aa17313fc04c9673bb64f1d204631a18f9f2d5090a8b23fe25",
+      "function:public.remove_officer(integer, text)": "1e4a576db5324bf3b51c4346739b3fef46c1ebe32fd1eb31e427e440bcd432ab",
+      "function:public.resolve_duplicate_reviews(bigint[], text)": "25133e61224eed736a86074204f1137bd28c4e9e411e71122d9fd0f800901e57",
+      "function:public.set_user_active(integer, boolean)": "b4e3503298ecb068c940a3d0d8354e14e6e1832c3ef990fb318d72e9cc6ffa53",
+      "function:public.verify_user(integer)": "4769729b1f9c43f25193933a6d309696c801f4dfb4f71d43cdb739519e8ffcc2",
+      "policy:public.attendance.attendance_select": "3a00a4008deee5be33f4150396bb619130045476ab355c536a63aaad60e9b183",
+      "policy:public.attendance_summary.summary_select": "5308809c68bd52c46ad1050607e733d42288837a35f95a18a0072e78613ebbfc",
+      "policy:public.audit_logs.audit_logs_select": "f065b7920d4ec67a883f6f531a948a2b4547840472b291cbc81d10b974446615",
+      "policy:public.duplicate_scan_reviews.reviews_resolve_officer": "d3266e05a1498d1b5eb9d0798d80117f3c4699b7a31e9a8922015149e5175f72",
+      "policy:public.duplicate_scan_reviews.reviews_select_officer": "cb18773d13b1be91ccdbfa048c247fb72769b20b615b121fadca3b6ca29ee263",
+      "policy:public.users.users_update": "80ec74a143fa239ca03da75f84d6a45642484a35f2ae5e7543a71cb7a78017f7"
     }
   }
 ]

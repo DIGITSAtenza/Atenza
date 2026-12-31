@@ -278,5 +278,10 @@
     "migration": "053_onboarding_email_conflicts.sql",
     "checksum": "42cc73ebcf3a487fec1df845511e2dd733aace38e3d1d3c75c540230819355a6",
     "prerequisite": "052_analytics_isolation_and_permissions.sql"
+  },
+  {
+    "migration": "054_security_access_hardening.sql",
+    "checksum": "bf998aa87016b673b75aa8b2cf6ba090960fec4ca1e45789b86831345defb310",
+    "prerequisite": "053_onboarding_email_conflicts.sql"
   }
 ]
