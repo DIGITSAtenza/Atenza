@@ -48,6 +48,35 @@ describe('ledger command preparation', () => {
     expect(confirm).toHaveBeenCalledWith('Release?')
     expect(submit).not.toHaveBeenCalled()
   })
+
+  it('trims padded amounts, rejects cash payments on zero balance, and allows zero-count reconciliation', async () => {
+    const account = view.accounts.find((entry) => entry.items.some((item) => item.available >= 5000))
+    if (!account) { throw Error('Expected a sample account with an open balance.') }
+    const padded = new FormData()
+    padded.set('amount', ' 50.00 ')
+    const prepared = await prepareLedgerCommand({
+      form: padded, action: 'cash', accounts: view.accounts, account,
+      student: account.person.id, period: view.periods[0], available: 5000,
+    })
+    expect(prepared.command.cents).toBe(5000)
+
+    const zeroBalance = new FormData()
+    zeroBalance.set('amount', '50')
+    await expect(prepareLedgerCommand({
+      form: zeroBalance, action: 'cash', accounts: view.accounts, account,
+      student: account.person.id, period: view.periods[0], available: 0,
+    })).rejects.toThrow(/No available balance/)
+
+    const reconcileZero = new FormData()
+    reconcileZero.set('target', 'GCash')
+    reconcileZero.set('amount', '0')
+    reconcileZero.set('note', 'Drawer empty')
+    const rec = await prepareLedgerCommand({
+      form: reconcileZero, action: 'reconcile', accounts: view.accounts, account,
+      student: account.person.id, period: view.periods[0], available: 0,
+    })
+    expect(rec.command).toEqual({ action: 'reconcile', target: 'GCash', cents: 0, note: 'Drawer empty' })
+  })
 })
 
 describe('ledger command flow', () => {

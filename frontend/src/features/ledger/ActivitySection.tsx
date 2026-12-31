@@ -66,7 +66,8 @@ export function ActivitySection({
           </strong>
           <p>
             <LocalTime value={entry.at} /> · {personName(accounts, entry.actor)} · {entry.note} {entry.ref}{' '}
-            {entry.pending ? '· Pending verification' : ''} {entry.approved ? '· Approved' : ''}
+            {entry.pending ? '· Pending verification' : ''} {entry.approved ? '· Approved' : ''}{' '}
+            {entry.acked ? '· Acknowledged' : ''}
           </p>
           <small>{entry.id}</small>
           {isPayment(entry) && (
@@ -74,7 +75,7 @@ export function ActivitySection({
               <button id={'receipt-' + entry.id} type="button" onClick={() => onSelectReceipt(entry)}>
                 Receipt
               </button>
-              {isFinance && entry.student !== actorId && entry.action !== 'import' && (
+              {isFinance && entry.student !== actorId && entry.action !== 'import' && !entry.adjusted && (
                 <>
                   <button type="button" onClick={() => onChoose('refund', entry)}>
                     Refund
@@ -86,7 +87,7 @@ export function ActivitySection({
               )}
             </div>
           )}
-          {entry.student === actorId && entry.action === 'refund' && entry.approved && (
+          {entry.student === actorId && entry.action === 'refund' && entry.approved && !entry.acked && (
             <button type="button" onClick={() => onDispatch({ action: 'ack', parent: entry.id })}>
               Acknowledge refund
             </button>
