@@ -8,6 +8,7 @@ import { YEAR_SECTIONS } from '../../lib/types'
 import { matches, progress, readProgress, resolveStudent } from './onboarding'
 import type { Receipt } from './onboarding'
 import { useConfirmation } from './useConfirmation'
+import { useGoogleSignIn } from '../identity/useGoogleSignIn'
 
 export default function Onboarding({ requireSession = false }: { requireSession?: boolean }) {
   const { session, loading, recovery } = useAuth()
@@ -26,7 +27,6 @@ export default function Onboarding({ requireSession = false }: { requireSession?
 function Workflow() {
   const {
     signUp,
-    googleSignIn,
     signOut,
     session,
     profile,
@@ -36,6 +36,7 @@ function Workflow() {
   } = useAuth()
   const account = session?.user.id ?? ''
   const [sent, setSent] = useState(() => readProgress('waiting') === 'yes')
+  const google = useGoogleSignIn(!session && !sent)
   const { remaining, cooldown, resend } = useConfirmation()
   const [details, showDetails] = useState(false)
   const [receipt, setReceipt] = useState<Receipt>()
@@ -216,16 +217,18 @@ function Workflow() {
                 <button className="btn btn-primary btn-block" disabled={loading} type="submit">
                   Continue
                 </button>
-                <button
-                  className="btn btn-ghost btn-block"
-                  disabled={loading}
-                  type="button"
-                  onClick={() => {
-                    void run(async () => setError(await googleSignIn()))
-                  }}
-                >
-                  Continue with Google
-                </button>
+                {google.enabled && (
+                  <button
+                    className="btn btn-ghost btn-block"
+                    disabled={loading}
+                    type="button"
+                    onClick={() => {
+                      void run(async () => setError(await google.signIn()))
+                    }}
+                  >
+                    Continue with Google
+                  </button>
+                )}
                 <Link to="/login" className="auth-register">
                   Already registered? <span>Sign in</span>
                 </Link>
