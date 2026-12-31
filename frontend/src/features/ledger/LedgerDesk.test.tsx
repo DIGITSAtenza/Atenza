@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { project } from '../../../../shared/ledger'
+import { post, project } from '../../../../shared/ledger'
 import { sampleBook } from '../../lib/financeSample'
 import { LedgerDesk } from './LedgerDesk'
 
@@ -104,6 +104,57 @@ it('preserves cancelled and unsaved cash amounts and resets only on acknowledgme
     act(() => root.unmount())
     container.remove()
     confirm.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('reports released papers without current clearance and hides completed workflow actions', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    const book = sampleBook()
+    const actLog = (actor: string, cmd: Parameters<typeof post>[2]) =>
+      post(book, actor, cmd, `req-${book.log.length + 1}`, new Date().toISOString())
+    const pay = actLog('9999004', { action: 'cash', student: '9999001', cents: 20_000 })
+    actLog('9999006', { action: 'release', student: '9999001', period: '2026 first' })
+    const rev = actLog('9999004', { action: 'reverse', parent: pay.id, note: 'Wrong bill' })
+    actLog('9999004', { action: 'endorse', parent: rev.id, note: 'Checked' })
+
+    // Treasurer (endorser) should not see Final approval on their own endorsed reversal, nor Refund/Reverse on adjusted payment.
+    await act(async () => root.render(
+      <LedgerDesk view={project(book, '9999004')} send={vi.fn()} fail={vi.fn()} />,
+    ))
+    const clickTab = (label: string) => {
+      const btn = Array.from(container.querySelectorAll<HTMLButtonElement>('.ledger-tools button'))
+        .find((b) => b.textContent === label)
+      if (!btn) { throw Error(`Missing tab ${label}`) }
+      act(() => btn.click())
+    }
+    clickTab('Cases')
+    expect(container.textContent).toContain('Awaiting second finance officer.')
+    expect(container.textContent).not.toContain('Final approval')
+
+    clickTab('Activity')
+    expect(container.textContent).not.toContain('Refund')
+    expect(container.textContent).not.toContain('Reverse')
+
+    // Approve reversal as Auditor -> paper is still released but no longer cleared; close and sign semester.
+    actLog('9999005', { action: 'approve', parent: rev.id, note: 'Approved' })
+    const close = actLog('9999004', { action: 'close', period: '2026 first', note: 'End of sem' })
+    actLog('9999005', { action: 'sign', period: '2026 first', parent: close.id, note: 'Audited' })
+
+    await act(async () => root.render(
+      <LedgerDesk key="after-close" view={project(book, '9999005')} send={vi.fn()} fail={vi.fn()} />,
+    ))
+    clickTab('Reports')
+    expect(container.textContent).toContain('0 cleared · 1 released · 1 released without current clearance')
+
+    clickTab('Turnover')
+    expect(container.textContent).toContain('Semester closed and signed.')
+    expect(container.textContent).not.toContain('Sign closure')
+  } finally {
+    act(() => root.unmount())
     vi.unstubAllGlobals()
   }
 })

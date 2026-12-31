@@ -116,3 +116,33 @@ test('sanction payment remarks stay private and resolved charges leave no cleara
   debt.cancelled=true
   expect(rows(b,student).find(item=>item.id==='D13')).toMatchObject({paid:0,dueCents:0})
 })
+
+test('project exposes workflow completion state while keeping officer identity private from students', () => {
+  const { b, act } = fixture()
+  const admin = '9999007'
+  const appeal = act(student, { action: 'appeal', student, debt: 'D13', cents: 5000, note: 'Medical excuse' })
+  expect(project(b, treasurer).history.find((e) => e.id === appeal.id)).toMatchObject({
+    reviewed: false,
+    endorsed: false,
+    endorsedBy: '',
+  })
+  act(admin, { action: 'review', parent: appeal.id, note: 'Attendance verified' })
+  expect(() => act(admin, { action: 'review', parent: appeal.id, note: 'Duplicate review' })).toThrow()
+  act(treasurer, { action: 'endorse', parent: appeal.id, note: 'Endorsed' })
+  expect(project(b, treasurer).history.find((e) => e.id === appeal.id)).toMatchObject({
+    reviewed: true,
+    endorsed: true,
+    endorsedBy: treasurer,
+  })
+  expect(project(b, student).history.find((e) => e.id === appeal.id)?.endorsedBy).toBe('')
+
+  const cash = act(treasurer, { action: 'cash', student, debt: 'D11', cents: 5000 })
+  expect(project(b, treasurer).history.find((e) => e.id === cash.id)?.adjusted).toBe(false)
+  const refund = act(treasurer, { action: 'refund', parent: cash.id, note: 'Duplicate payment' })
+  expect(project(b, treasurer).history.find((e) => e.id === cash.id)?.adjusted).toBe(true)
+  act(treasurer, { action: 'endorse', parent: refund.id, note: 'Verified' })
+  act(auditor, { action: 'approve', parent: refund.id, note: 'Approved' })
+  expect(project(b, student).history.find((e) => e.id === refund.id)?.acked).toBe(false)
+  act(student, { action: 'ack', parent: refund.id })
+  expect(project(b, student).history.find((e) => e.id === refund.id)?.acked).toBe(true)
+})

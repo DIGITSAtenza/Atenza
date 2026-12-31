@@ -313,7 +313,14 @@ export function post(b: Book, actor: string, cmd: Command, id: string, at: strin
       target: source.ref ? 'GCash' : source.actor,
     })
   } else if (action === 'review') {
-    check(p.admin && source?.action === 'appeal' && source.student !== actor && openCase(b, source) && note)
+    check(
+      p.admin &&
+        source?.action === 'appeal' &&
+        source.student !== actor &&
+        openCase(b, source) &&
+        !child(b, parent, 'review') &&
+        note,
+    )
     Object.assign(e, { parent, note, student: source.student })
   } else if (action === 'endorse' || action === 'approve' || action === 'deny') {
     check(f && source && source.student !== actor && openCase(b, source) && note)
@@ -470,8 +477,19 @@ export function project(b: Book, actor: string) {
         pending: pending(b, e),
         submitted: !!child(b, e.id, 'submit'),
         unresolved: openCase(b, e),
+        reviewed: !!child(b, e.id, 'review'),
         endorsed: !!child(b, e.id, 'endorse'),
+        endorsedBy: isFinance ? (child(b, e.id, 'endorse')?.actor ?? '') : '',
         approved: approved(b, e),
+        acked: !!child(b, e.id, 'ack'),
+        adjusted:
+          isPayment(e) &&
+          b.log.some(
+            (x) =>
+              x.parent === e.id &&
+              ['reverse', 'refund'].includes(x.action) &&
+              !child(b, x.id, 'deny'),
+          ),
         accepted: !!child(b, e.id, 'accept'),
       },
     ]

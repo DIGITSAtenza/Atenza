@@ -1,3 +1,4 @@
+import m055 from '../../supabase/migrations/055_finance_eligible_active_guard.sql?raw'
 import m054 from '../../supabase/migrations/054_security_access_hardening.sql?raw'
 import m053 from '../../supabase/migrations/053_onboarding_email_conflicts.sql?raw'
 import m052 from '../../supabase/migrations/052_analytics_isolation_and_permissions.sql?raw'
@@ -64,7 +65,7 @@ import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-054 replays cleanly and enforces integrity and security boundaries', async () => {
+test('P1 migration chain 001-055 replays cleanly and enforces integrity and security boundaries', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -82,7 +83,7 @@ test('P1 migration chain 001-054 replays cleanly and enforces integrity and secu
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051, m052, m052, m053, m053, m054, m054,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051, m052, m052, m053, m053, m054, m054, m055, m055,
     ]) {
       await db.exec(sql)
     }
@@ -391,6 +392,64 @@ test('P1 migration chain 001-054 replays cleanly and enforces integrity and secu
     await expect(db.query(`select public.set_user_active(5, false)`)).rejects.toThrow(/Admin only/i)
     await expect(db.query(`select public.delete_all_roles()`)).rejects.toThrow(/Admin only/i)
     await db.exec(`reset role; update public.organizations set is_active = true where id = 2;`)
+    await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
+
+    // Migration 055: atenza_finance.eligible excludes suspended memberships and inactive users
+    // when issuing new assessments, while leaving existing materialized assessments intact.
+    await db.exec(`
+      reset role;
+      delete from public.officer_roles where user_id = ${secId} and org_id = 1;
+      insert into public.officer_roles(user_id, org_id, role, is_active) values (${secId}, 1, 'Treasurer', 1)
+      on conflict (user_id, org_id, role) do update set is_active = 1;
+      insert into atenza_finance.periods(org_id, year_start, term, starts, ends, created_by)
+      values (1, 2026, 'first', '2026-08-01', '2026-12-20', 1)
+      on conflict (org_id, year_start, term) do nothing;
+      insert into atenza_finance.enrollments(org_id, period_id, student, enrolled, last_day)
+      select 1, id, 3, '2026-08-01', '2026-12-20' from atenza_finance.periods where org_id = 1 and year_start = 2026 and term = 'first'
+      on conflict do nothing;
+      insert into atenza_finance.enrollments(org_id, period_id, student, enrolled, last_day)
+      select 1, id, 7, '2026-08-01', '2026-12-20' from atenza_finance.periods where org_id = 1 and year_start = 2026 and term = 'first'
+      on conflict do nothing;
+      update public.memberships set status = 'suspended' where org_id = 1 and user_id = 7;
+    `)
+    const period055 = (
+      await db.query<{ id: string }>(
+        `select id from atenza_finance.periods where org_id = 1 and year_start = 2026 and term = 'first'`,
+      )
+    ).rows[0].id
+    await db.exec(`set role authenticated; set test.uid = '${uidSecOfficer}';`)
+    const opened055 = (
+      await db.query<{ res: { issued: number } }>(
+        `select public.finance_assessments(1, 'open', $1::jsonb) as res`,
+        [JSON.stringify({ period: period055 })],
+      )
+    ).rows[0].res
+    expect(opened055.issued).toBe(1) // Only active enrolled user 3; suspended user 7 excluded.
+    await db.exec(`reset role; update public.memberships set status = 'active' where org_id = 1 and user_id = 7; update public.users set is_active = 0 where id = 7;`)
+    const memCamp055 = (
+      await db.query<{ id: string }>(
+        `select id from atenza_finance.campaigns where org_id = 1 and period_id = $1 and kind = 'membership'`,
+        [period055],
+      )
+    ).rows[0].id
+    await db.exec(`set role authenticated; set test.uid = '${uidSecOfficer}';`)
+    const synced055 = (
+      await db.query<{ res: { issued: number } }>(
+        `select public.finance_assessments(1, 'sync', $1::jsonb) as res`,
+        [JSON.stringify({ period: period055, campaign: memCamp055 })],
+      )
+    ).rows[0].res
+    expect(synced055.issued).toBe(0) // Deactivated user 7 still excluded.
+    await db.exec(`reset role; update public.users set is_active = 1 where id = 7;`)
+    await db.exec(`set role authenticated; set test.uid = '${uidSecOfficer}';`)
+    const syncedActive055 = (
+      await db.query<{ res: { issued: number } }>(
+        `select public.finance_assessments(1, 'sync', $1::jsonb) as res`,
+        [JSON.stringify({ period: period055, campaign: memCamp055 })],
+      )
+    ).rows[0].res
+    expect(syncedActive055.issued).toBe(1) // Reactivated user 7 is now assessed on sync.
+    await db.exec(`reset role; delete from public.officer_roles where user_id = ${secId} and org_id = 1;`)
     await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
   } finally {
     await db.close()

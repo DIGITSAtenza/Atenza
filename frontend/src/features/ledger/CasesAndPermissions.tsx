@@ -32,19 +32,27 @@ export function CasesSection({
               {personName(accounts, entry.student)} · {entry.action} · {money(entry.cents)}
               <p>{entry.note}</p>
               <EvidenceAction entry={entry} onDispatch={onDispatch} />
-              {actor.admin && entry.action === 'appeal' && (
+              {actor.admin && entry.action === 'appeal' && !entry.reviewed && entry.student !== actor.id && (
                 <button type="button" onClick={() => onChoose('review', entry)}>
                   Review attendance
                 </button>
               )}
-              {isFinance && (
+              {isFinance && entry.student !== actor.id && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => onChoose(entry.endorsed ? 'approve' : 'endorse', entry)}
-                  >
-                    {entry.endorsed ? 'Final approval' : 'Endorse'}
-                  </button>
+                  {entry.action === 'appeal' && !entry.reviewed ? (
+                    <p className="small muted">Awaiting admin attendance review.</p>
+                  ) : !entry.endorsed ? (
+                    <button type="button" onClick={() => onChoose('endorse', entry)}>
+                      Endorse
+                    </button>
+                  ) : entry.endorsedBy !== actor.id &&
+                    !(['reverse', 'refund'].includes(entry.action) && entry.actor === actor.id) ? (
+                    <button type="button" onClick={() => onChoose('approve', entry)}>
+                      Final approval
+                    </button>
+                  ) : (
+                    <p className="small muted">Awaiting second finance officer.</p>
+                  )}
                   <button type="button" onClick={() => onChoose('deny', entry)}>
                     Deny
                   </button>
