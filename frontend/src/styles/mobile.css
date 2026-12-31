@@ -11,7 +11,8 @@
     min-width: 0;
     max-width: 100%;
   }
-  body :is(.campus-main,.main-content,.modal) :is(button,.btn,summary) {
+  body :is(.campus-main,.main-content,.modal) :is(button,.btn,summary),
+  body .btn {
     min-height: 44px;
     max-width: 100%;
     overflow-wrap: anywhere;
@@ -94,6 +95,13 @@
   .roster-table td:last-child .btn { flex: 1 1 auto; }
   .campus-main .roster-table td.roster-select:empty { display: none; }
   .campus-main .notification-item__title { flex-wrap: wrap; gap: 6px; }
+  .campus-main .notification-item__title strong { min-width: 0; }
+  .campus-main .notification-item__title a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 6px;
+  }
   .notification-item__title .badge { flex: none; }
   .campus-inbox .notification-item { padding: 12px; }
   .campus-inbox .notification-item__head { gap: 4px; }

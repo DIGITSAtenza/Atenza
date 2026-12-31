@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DailyScanPoint } from './model'
 
 export function DailyLine({ days, peak }: { days: readonly DailyScanPoint[]; peak: number }) {
   const [selected, setSelected] = useState(Math.max(0, days.length - 1))
+  const scrollRef = useRef<HTMLDivElement>(null)
   const safeIndex = Math.min(Math.max(0, selected), Math.max(0, days.length - 1))
   const ceiling = Math.max(4, Math.ceil(peak / 4) * 4)
   const denom = Math.max(1, days.length - 1)
@@ -10,6 +11,13 @@ export function DailyLine({ days, peak }: { days: readonly DailyScanPoint[]; pea
     .map(({ cnt }, i) => `${(i * 100) / denom},${100 - (cnt * 100) / ceiling}`)
     .join(' ')
   const active = days[safeIndex]
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && el.scrollWidth > el.clientWidth) {
+      el.scrollLeft = el.scrollWidth
+    }
+  }, [days.length])
 
   if (!active) {
     return <p className="small muted">No scans in the last 14 days.</p>
@@ -20,7 +28,8 @@ export function DailyLine({ days, peak }: { days: readonly DailyScanPoint[]; pea
       <output>
         {active.d} · {active.cnt} {active.cnt === 1 ? 'scan' : 'scans'}
       </output>
-      <div className="line-plot">
+      <div className="line-plot-scroll" ref={scrollRef}>
+        <div className="line-plot">
         {[0, 1, 2, 3, 4].map((tick) => (
           <div className="line-rule" key={tick} style={{ bottom: `${tick * 25}%` }}>
             <span>{(ceiling * tick) / 4}</span>
@@ -52,6 +61,7 @@ export function DailyLine({ days, peak }: { days: readonly DailyScanPoint[]; pea
             {[0, 4, 9, 13].includes(i) && <span>{d.slice(5).replaceAll('-', '/')}</span>}
           </button>
         ))}
+        </div>
       </div>
     </div>
   )

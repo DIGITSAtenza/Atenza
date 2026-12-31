@@ -40,5 +40,5 @@
 @media (max-width: 540px) {
   .calendar-entry .home-row { width: 100%; justify-content: space-between; }
   .campus-events .home-filters { gap: 4px; justify-content: space-between; }
-  .campus-events .home-filters button { padding-inline: 3px; }
+  .campus-events .home-filters button { flex: 1 0 auto; min-width: 44px; padding-inline: 6px; }
 }
