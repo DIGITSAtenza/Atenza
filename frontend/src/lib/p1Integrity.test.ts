@@ -1,3 +1,4 @@
+import m054 from '../../supabase/migrations/054_security_access_hardening.sql?raw'
 import m053 from '../../supabase/migrations/053_onboarding_email_conflicts.sql?raw'
 import m052 from '../../supabase/migrations/052_analytics_isolation_and_permissions.sql?raw'
 import m051 from '../../supabase/migrations/051_announcements_permissions.sql?raw'
@@ -63,7 +64,7 @@ import m038 from '../../supabase/migrations/038_p1_integrity_fixes.sql?raw'
 import m040 from '../../supabase/migrations/040_attendance_reviews.sql?raw'
 import inventory from '../../supabase/checks/attendance_release_inventory.sql?raw'
 
-test('P1 migration chain 001-053 replays cleanly and fixes summaries, roles, sanctions, journal, and deletes', async () => {
+test('P1 migration chain 001-054 replays cleanly and enforces integrity and security boundaries', async () => {
   const db = new PGlite()
   try {
     await db.exec(`
@@ -81,7 +82,7 @@ test('P1 migration chain 001-053 replays cleanly and fixes summaries, roles, san
     for (const sql of [
       base, m001, m002, m003, m004, m005, m006, m007, m008, m009a, m009b, m010, m011,
       m012, m013, m014, m015, m016, m016b, m017, m018, m019, m021, m022, m023, m024,
-      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051, m052, m052, m053, m053,
+      m025, m026, m027, m028, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m038, m039, m039, m040, m040, m041, m041, m042, m042, m043, m043, m044, m044, m045, m046, m046, m047, m047, m048, m048, m049, m049, m050, m050, m051, m051, m052, m052, m053, m053, m054, m054,
     ]) {
       await db.exec(sql)
     }
@@ -309,6 +310,87 @@ test('P1 migration chain 001-053 replays cleanly and fixes summaries, roles, san
     const superAn = (await db.query<{ data: { is_officer: boolean; events: { event_id: string }[] } }>(`select public.analytics_data() as data`)).rows[0].data
     expect(superAn.is_officer).toBe(true)
     expect(superAn.events.some((e) => e.event_id === 'EVT-ORG2')).toBe(false)
+    await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
+
+    // Migration 054: Security and access-control hardening (SEC-1 through SEC-10).
+    expect((await db.query<{ priv: boolean }>(`select has_schema_privilege('authenticated', 'atenza_private', 'USAGE') as priv`)).rows[0].priv).toBe(false)
+
+    // SEC-2, SEC-5, SEC-6, SEC-7: Deputy PIO cannot deactivate/delete/update super-admin,
+    // cannot deactivate multi-org members globally, cannot self-escalate or assign invalid roles,
+    // cannot bypass sanction_page via direct SELECT, and cannot read null-org audit logs.
+    const uidSecOfficer = '00000000-0000-4000-8000-000000000054'
+    await db.exec(`
+      reset role;
+      grant select on public.users, public.events, public.announcements, public.organizations,
+        public.attendance, public.attendance_summary, public.sanctions, public.audit_logs,
+        public.duplicate_scan_reviews to authenticated;
+      insert into auth.users(id, email, email_confirmed_at, raw_app_meta_data)
+      values ('${uidSecOfficer}', 'sec054@example.org', now(), '{"provider":"email"}');
+      insert into public.users(student_id, first_name, last_name, section, year_level, gender, email, org_id, auth_user_id, is_active, is_verified, is_admin, is_super_admin)
+      values ('2026099', 'Sec', 'Officer', 'AI11', '1st Year', 'Female', 'sec054@example.org', 1, '${uidSecOfficer}', 1, 1, 0, false);
+      insert into public.officer_roles(user_id, org_id, role, is_active)
+      select id, 1, 'Deputy PIO', 1 from public.users where student_id = '2026099';
+      insert into public.audit_logs(user_id, action, details, org_id) values (1, 'global_audit', 'super-only', null);
+      set role authenticated; set test.uid = '${uidSecOfficer}';
+    `)
+    const secId = (await db.query<{ id: number }>(`select public.current_profile_id() as id`)).rows[0].id
+    await expect(db.query(`select public.set_user_active(1, false)`)).rejects.toThrow(/platform administrator/i)
+    await expect(db.query(`select public.delete_user_local(1)`)).rejects.toThrow(/platform administrator/i)
+    await expect(db.query(`select public.set_user_active(3, false)`)).rejects.toThrow(/another organization/i)
+    await expect(db.query(`select public.assign_officer('2026099', 'Treasurer')`)).rejects.toThrow(/own officer role/i)
+    await expect(db.query(`select public.assign_officer('2026001', 'FakeRole')`)).rejects.toThrow(/Invalid officer role/i)
+    expect((await db.query(`update public.users set contact = 'hacked' where id = 1 returning id`)).rows).toHaveLength(0)
+    expect((await db.query(`select id from public.sanctions where user_id <> ${secId}`)).rows).toHaveLength(0)
+    expect((await db.query(`select id from public.audit_logs where org_id is null`)).rows).toHaveLength(0)
+
+    // SEC-1: Removing a member deactivates their officer_roles and revokes org context & admin privileges.
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidAdmin1}';`)
+    await db.query(`select public.organization_admin(1, 'remove', jsonb_build_object('user', ${secId}, 'expected', false, 'reason', 'Audit removal'))`)
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidSecOfficer}';`)
+    expect((await db.query<{ org: number | null; admin: boolean; officer: boolean }>(`
+      select public.current_org_id() as org, public.current_is_admin() as admin, public.current_is_officer() as officer
+    `)).rows[0]).toEqual({ org: null, admin: false, officer: false })
+    expect((await db.query(`select event_id from public.events`)).rows).toHaveLength(0)
+    expect((await db.query(`select id from public.announcements`)).rows).toHaveLength(0)
+    expect((await db.query(`select id from public.organizations`)).rows).toHaveLength(0)
+    await expect(db.query(`select public.set_user_active(5, false)`)).rejects.toThrow(/Admin only/i)
+
+    // Restore user to Org 1 and verify old Deputy PIO role was deactivated (not resurrected on re-add).
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidAdmin1}';`)
+    await db.query(`select public.organization_admin(1, 'add', jsonb_build_object('student', '2026099', 'admin', false))`)
+    await db.exec(`reset role; set role authenticated; set test.uid = '${uidSecOfficer}';`)
+    expect((await db.query<{ admin: boolean }>(`select public.current_is_admin() as admin`)).rows[0].admin).toBe(false)
+
+    // SEC-4: Class Representative sees only own attendance / own scanned_by rows,
+    // only own attendance_summary, and cannot read or resolve duplicate_scan_reviews.
+    await db.exec(`
+      reset role;
+      insert into public.officer_roles(user_id, org_id, role, is_active) values (${secId}, 1, 'Class Representative', 1)
+      on conflict (user_id, org_id, role) do update set is_active = 1;
+      insert into public.duplicate_scan_reviews(client_scan_id, student_id, student_name, section, event_id, event_name, session_type, scan_time, attendance_date, org_id)
+      values ('sec4-dup', '2026001', 'Stu One', 'BSIT 2A', 'EVT-FULL', 'Full Day', 'am_in', '2026-08-20T08:05:00+08:00', '2026-08-20', 1);
+      set role authenticated; set test.uid = '${uidSecOfficer}';
+    `)
+    expect((await db.query(`select id from public.attendance where student_id <> '2026099' and scanned_by <> ${secId}`)).rows).toHaveLength(0)
+    expect((await db.query(`select id from public.attendance_summary where student_id <> '2026099'`)).rows).toHaveLength(0)
+    expect((await db.query(`select review_id from public.duplicate_scan_reviews`)).rows).toHaveLength(0)
+    await expect(db.query(`select public.list_duplicate_reviews(10)`)).rejects.toThrow(/Officer or admin only/i)
+    await expect(db.query(`select public.resolve_duplicate_reviews(array[1]::bigint[], 'dismissed')`)).rejects.toThrow(/Officer or admin only/i)
+
+    // SEC-3 & SEC-8: Inactive organization blocks admin mutations; inactive membership hidden from list_organizations().
+    await db.exec(`
+      reset role;
+      update public.memberships set status = 'inactive' where user_id = 5 and org_id = 1;
+      set role authenticated; set test.uid = '${uidOtherOff}';
+    `)
+    const listOrgs = (await db.query<{ orgs: { id: number }[] }>(`select public.list_organizations() as orgs`)).rows[0].orgs
+    expect(listOrgs.some((o) => o.id === 1)).toBe(false)
+
+    await db.exec(`reset role; update public.organizations set is_active = false where id = 2; set role authenticated; set test.uid = '${uidAdmin2}';`)
+    await expect(db.query(`select public.create_event('Blocked', 'd', '2026-08-22', 'Room', true, '08:00', '08:15', '11:00', '11:30', false, null, null, null, null, 'upcoming')`)).rejects.toThrow(/Not authorized/i)
+    await expect(db.query(`select public.set_user_active(5, false)`)).rejects.toThrow(/Admin only/i)
+    await expect(db.query(`select public.delete_all_roles()`)).rejects.toThrow(/Admin only/i)
+    await db.exec(`reset role; update public.organizations set is_active = true where id = 2;`)
     await db.exec(`reset role; delete from public.officer_roles where user_id = 3 and org_id = 1;`)
   } finally {
     await db.close()
