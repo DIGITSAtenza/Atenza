@@ -727,8 +727,7 @@
       "permissions:atenza_finance.campaigns": "1261b51f36f13d7cab403481f44df9c06f19dc66be7d3c76c5c48a053964e713",
       "permissions:atenza_finance.eligible": "edc9b6e4fce81fe0cd9a76ce3cd6fda94d3c81610defd380938424d30d6e09ce",
       "table:atenza_finance.assessments": "5fa1201cf81049750cb3d3780be268d12b88e9795553dd8445bead6755afc1a7",
-      "table:atenza_finance.campaigns": "1b222e7ebbd8862e5581c35ac8989d06344647a9356db4a75d79df1e69eb5dca",
-      "table:atenza_finance.eligible": "54c19782a620b487559bdbab0f1d7d466d598ed577412b1f48210fc7b565fc0d"
+      "table:atenza_finance.campaigns": "1b222e7ebbd8862e5581c35ac8989d06344647a9356db4a75d79df1e69eb5dca"
     }
   },
   {
@@ -1263,6 +1262,15 @@
       "policy:public.duplicate_scan_reviews.reviews_resolve_officer": "d3266e05a1498d1b5eb9d0798d80117f3c4699b7a31e9a8922015149e5175f72",
       "policy:public.duplicate_scan_reviews.reviews_select_officer": "cb18773d13b1be91ccdbfa048c247fb72769b20b615b121fadca3b6ca29ee263",
       "policy:public.users.users_update": "80ec74a143fa239ca03da75f84d6a45642484a35f2ae5e7543a71cb7a78017f7"
+    }
+  },
+  {
+    "migration": "055_finance_eligible_active_guard.sql",
+    "ordinal": 58,
+    "prerequisite": "054_security_access_hardening.sql",
+    "checksum": "5dd434c11d90be2017c793003d749c9bf6656f7b37ab036f50197d799c6714f7",
+    "checks": {
+      "table:atenza_finance.eligible": "aa04d6754779d9c69da964e0970831a7f678f6ee4f47f04e4aeb5002b6963820"
     }
   }
 ]

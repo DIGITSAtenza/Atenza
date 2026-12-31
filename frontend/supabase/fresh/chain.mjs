@@ -18,6 +18,7 @@ export const files = [
   '037_p0_access_hardening.sql', '038_p1_integrity_fixes.sql', '039_attendance_reporting.sql', '040_attendance_reviews.sql', '041_sanctions.sql', '042_attendance_stations.sql', '043_organization_administration.sql', '044_student_import.sql', '045_release_readiness.sql', '046_admin_provisioning_metadata.sql', '047_student_onboarding.sql', '048_release_safeguards.sql', '049_profile_email_permissions.sql', '050_organization_workspace.sql', '051_announcements_permissions.sql', '052_analytics_isolation_and_permissions.sql',
   '053_onboarding_email_conflicts.sql',
   '054_security_access_hardening.sql',
+  '055_finance_eligible_active_guard.sql',
 ]
 /** @param {string} name */
 export const migration = name => {

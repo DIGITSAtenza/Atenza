@@ -199,7 +199,7 @@ export function LedgerDesk({ view, send, fail }: LedgerDeskProps) {
           )}
           {tab === 'Turnover' && (
             <TurnoverSection
-              actor={p} accounts={accounts} history={history} period={period}
+              actor={p} accounts={accounts} history={history} period={period} open={view.open}
               onSubmit={handleSubmit} onDispatch={dispatch}
             />
           )}

@@ -283,5 +283,10 @@
     "migration": "054_security_access_hardening.sql",
     "checksum": "bf998aa87016b673b75aa8b2cf6ba090960fec4ca1e45789b86831345defb310",
     "prerequisite": "053_onboarding_email_conflicts.sql"
+  },
+  {
+    "migration": "055_finance_eligible_active_guard.sql",
+    "checksum": "5dd434c11d90be2017c793003d749c9bf6656f7b37ab036f50197d799c6714f7",
+    "prerequisite": "054_security_access_hardening.sql"
   }
 ]

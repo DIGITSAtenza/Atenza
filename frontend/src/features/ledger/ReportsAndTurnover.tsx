@@ -26,15 +26,19 @@ export function ReportsSection({
   const cleared = accounts.filter((entry) =>
     entry.clearance.some((row) => row.period === period && row.eligible),
   )
-  const releasedCount = cleared.filter((entry) =>
+  const released = accounts.filter((entry) =>
     entry.clearance.some((row) => row.period === period && row.released),
+  )
+  const releasedUncleared = released.filter((entry) =>
+    entry.clearance.some((row) => row.period === period && !row.eligible),
   ).length
 
   return (
     <section className="admin-section">
       <h2>Reconciliation</h2>
       <p>
-        {cleared.length} cleared · {releasedCount} released
+        {cleared.length} cleared · {released.length} released
+        {releasedUncleared > 0 && ` · ${releasedUncleared} released without current clearance`}
       </p>
       <p>
         GCash {money(gcash)} · Officer cash {money(sum(accounts.map((entry) => entry.held)))}
@@ -87,6 +91,7 @@ interface TurnoverSectionProps {
   accounts: Account[]
   history: Transaction[]
   period: string
+  open: string[]
   onSubmit: LedgerSubmitHandler
   onDispatch: (command: Command) => void
 }
@@ -96,9 +101,15 @@ export function TurnoverSection({
   accounts,
   history,
   period,
+  open,
   onSubmit,
   onDispatch,
 }: TurnoverSectionProps) {
+  const isSigned = history.some((entry) => entry.action === 'sign' && entry.period === period)
+  const isOpen = open.includes(period)
+  const openClosures = history.filter(
+    (entry) => entry.action === 'close' && entry.period === period && entry.actor !== actor.id,
+  )
   return (
     <section className="admin-section">
       <h2>Cash turnover</h2>
@@ -142,20 +153,23 @@ export function TurnoverSection({
           ),
       )}
       <h2>Semester close</h2>
-      {actor.roles.includes('Treasurer') && (
-        <form onSubmit={(e) => onSubmit(e, 'close')}>
-          <label>
-            Reconciliation notes
-            <input required name="note" />
-          </label>
-          <button type="submit">Request closure</button>
-        </form>
-      )}
-      {actor.roles.includes('Auditor') &&
-        history.map(
-          (entry) =>
-            entry.action === 'close' &&
-            entry.period === period && (
+      {isSigned ? (
+        <p className="muted">Semester closed and signed.</p>
+      ) : !isOpen ? (
+        <p className="muted">Open semester clearance before closing.</p>
+      ) : (
+        <>
+          {actor.roles.includes('Treasurer') && (
+            <form onSubmit={(e) => onSubmit(e, 'close')}>
+              <label>
+                Reconciliation notes
+                <input required name="note" />
+              </label>
+              <button type="submit">Request closure</button>
+            </form>
+          )}
+          {actor.roles.includes('Auditor') &&
+            openClosures.map((entry) => (
               <button
                 type="button"
                 key={entry.id}
@@ -163,8 +177,9 @@ export function TurnoverSection({
               >
                 Sign closure · {entry.note}
               </button>
-            ),
-        )}
+            ))}
+        </>
+      )}
     </section>
   )
 }

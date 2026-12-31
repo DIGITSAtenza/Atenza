@@ -60,12 +60,19 @@ export async function prepareLedgerCommand({ form, action, accounts, account, st
     return { command: { action, period, note }, confirmation: formatLedgerConfirmation({ action, studentName, period }) }
   }
 
-  const cents = centavos(field('amount') || '0')
+  const cents = centavos(field('amount').trim() || '0')
   const limit = item ? (account.items.find((row) => row.id === item)?.available ?? 0) : available
   const change = action === 'cash' ? Math.max(0, cents - limit) : 0
+  const appliedCents = cents - change
+  if (action !== 'reconcile' && appliedCents <= 0) {
+    throw Error(
+      cents > 0 && limit <= 0
+        ? 'No available balance for the selected charge.'
+        : 'Enter a positive peso amount.',
+    )
+  }
   const file = form.get('proof')
   const proof = file && typeof file !== 'string' && file.size ? await compressScreenshot(file) : undefined
-  const appliedCents = cents - change
   const command: Command = action === 'transfer' || action === 'reconcile'
     ? { action, target, cents, note }
     : { action, student, period, debt: item, target, cents: appliedCents, ref: field('ref'), note, proof }
