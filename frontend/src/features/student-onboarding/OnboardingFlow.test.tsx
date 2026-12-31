@@ -12,7 +12,6 @@ const { auth, rpc, answer } = vi.hoisted(() => ({
     identityVerified: false,
     refreshProfile: vi.fn(),
     signUp: vi.fn(),
-    googleSignIn: vi.fn(),
   },
   rpc: vi.fn(),
   answer: vi.fn(),
@@ -49,6 +48,7 @@ async function submit() {
   })
 }
 beforeEach(() => {
+  vi.stubEnv('VITE_SUPABASE_URL', '')
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   sessionStorage.clear()
   node = document.createElement('div')
@@ -62,6 +62,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 it('resumes verification with a cooldown and keeps credentials out of storage', async () => {
   auth.signUp.mockResolvedValue({ needsConfirmation: true })

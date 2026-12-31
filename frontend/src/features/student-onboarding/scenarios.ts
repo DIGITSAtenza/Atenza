@@ -35,6 +35,11 @@ export async function verifyOnboarding(db: PGlite) {
   expect(created).toMatchObject({ status: 'created', org_id: 1 })
   expect(await call('0001122', details)).toEqual({ ...created, status: 'existing' })
   expect(await call('0001123', details)).toEqual({ status: 'blocked' })
+  await login('new-google@example.org', 'google')
+  expect(await call('0001124')).toEqual({ status: 'details' })
+  const google = await call('0001124', details)
+  expect(google).toMatchObject({ status: 'created', org_id: 1 })
+  expect(await call('0001124')).toEqual({ ...google, status: 'existing' })
   await db.exec(`reset role;
     insert into public.users(student_id,first_name,last_name,gender,section,year_level,email,org_id,is_active,is_admin)
     select '009900'||i,'Imported','Student','Female','AI11','1st Year','user'||i||'@example.org',2,1,0 from generate_series(1,6) i;
