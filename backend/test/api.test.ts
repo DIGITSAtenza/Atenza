@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from '../src/index'
+import { createApp, MAX_SCAN_BATCH_SIZE } from '../src/index'
 import type { Env } from '../src/env'
 
 const env: Env = {
@@ -182,6 +182,46 @@ describe('scan routes', () => {
     expect(body.synced_indexes).toEqual([0])
     expect(body.already_scanned_indexes).toEqual([1])
     expect(body.failed).toBe(1)
+  })
+
+  it('accepts up to MAX_SCAN_BATCH_SIZE scans and rejects oversized batches before calling record_scan', async () => {
+    const okResponses = [
+      jsonResponse({ id: 'auth-1' }),
+      ...Array.from({ length: MAX_SCAN_BATCH_SIZE }, () =>
+        jsonResponse({ student_name: 'Doe, Jane', session_type: 'am_in', attendance_status: 'Present' }),
+      ),
+    ]
+    const okFetch = stubFetchQueue(okResponses)
+    vi.stubGlobal('fetch', okFetch)
+
+    const atLimitScans = Array.from({ length: MAX_SCAN_BATCH_SIZE }, (_, i) => ({
+      ...validScan,
+      qr_data: JSON.stringify({ studentId: String(1_000_000 + i), eventId: 'EVT-1' }),
+    }))
+    const atLimit = await app.request('/api/scan-qr/batch', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ scans: atLimitScans }),
+    }, env)
+    expect(atLimit.status).toBe(200)
+    const atLimitBody = await atLimit.json<{ synced: number; failed: number }>()
+    expect(atLimitBody.synced).toBe(MAX_SCAN_BATCH_SIZE)
+    expect(atLimitBody.failed).toBe(0)
+    expect(okFetch).toHaveBeenCalledTimes(1 + MAX_SCAN_BATCH_SIZE)
+
+    const overFetch = stubFetchQueue([jsonResponse({ id: 'auth-1' })])
+    vi.stubGlobal('fetch', overFetch)
+    const overLimit = await app.request('/api/scan-qr/batch', {
+      method: 'POST',
+      headers: authorized,
+      body: JSON.stringify({ scans: [...atLimitScans, validScan] }),
+    }, env)
+    expect(overLimit.status).toBe(400)
+    expect(await overLimit.json()).toEqual({
+      error: `At most ${MAX_SCAN_BATCH_SIZE} scans per batch`,
+      max_batch_size: MAX_SCAN_BATCH_SIZE,
+    })
+    expect(overFetch).toHaveBeenCalledTimes(1)
   })
 })
 

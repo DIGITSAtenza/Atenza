@@ -9,6 +9,7 @@ import { loadManagementEvents } from '../features/events/management'
 import type { ManagementEvent } from '../features/events/management'
 import { manilaDate } from '../lib/attendanceDate'
 import { FINANCE_ENABLED } from '../lib/features'
+import { studentEvents } from '../lib/studentEvents'
 import { canCreateEvents, canUseOfficerTools } from '../lib/types'
 import './campus-home.css'
 import './campus-events.css'
@@ -23,8 +24,10 @@ function wantsCreateEvent(state: unknown): boolean {
 
 interface EventsLoadRecord {
   orgId: number
+  managementView: boolean
   reload: number
   events: ManagementEvent[] | null
+  totalCount: number | null
   failed: boolean
 }
 
@@ -46,24 +49,51 @@ export default function EventsPage() {
   }, [createFromState, navigate])
 
   const orgId = profile?.org_id
+  const managementView = officer || canCreate
   useEffect(() => {
-    if (!orgId) { return }
+    if (!profile || !orgId) { return }
     let active = true
-    void loadManagementEvents(orgId).then(({ data, error }) => {
+    const request = managementView
+      ? loadManagementEvents(orgId).then((res) => ({
+          data: res.data,
+          count: res.data?.length ?? null,
+          error: res.error,
+        }))
+      : studentEvents(profile, { fresh: reload > 0 })
+    void request.then(({ data, count, error }) => {
       if (!active) { return }
       setLoaded({
         orgId,
+        managementView,
         reload,
         events: error ? null : (data ?? []),
+        totalCount: error ? null : (typeof count === 'number' ? count : (data?.length ?? null)),
         failed: Boolean(error),
+      })
+    }).catch(() => {
+      if (!active) { return }
+      setLoaded({
+        orgId,
+        managementView,
+        reload,
+        events: null,
+        totalCount: null,
+        failed: true,
       })
     })
     return () => { active = false }
-  }, [orgId, reload])
+  }, [profile, orgId, managementView, reload])
 
-  const isCurrent = Boolean(orgId && loaded && loaded.orgId === orgId && loaded.reload === reload)
+  const isCurrent = Boolean(
+    orgId &&
+    loaded &&
+    loaded.orgId === orgId &&
+    loaded.managementView === managementView &&
+    loaded.reload === reload,
+  )
   const failed = isCurrent && Boolean(loaded?.failed)
   const events = isCurrent && !failed ? (loaded?.events ?? null) : null
+  const totalEvents = isCurrent && !failed ? (loaded?.totalCount ?? events?.length ?? null) : null
   const dialogOpen = showForm || createFromState
 
   const today = manilaDate()
@@ -174,7 +204,7 @@ export default function EventsPage() {
           ))
         )}
       </section>
-      {profile && <Attendance profile={profile} total={events?.length ?? null} />}
+      {profile && <Attendance profile={profile} total={totalEvents} />}
       {officer && (
         <nav className="home-row" aria-label="Event tools">
           <Link to="/officer">Management center</Link>
